@@ -27,9 +27,10 @@ conf_file = configure_file(
     output : CONF_FILE_NAME,
     configuration : conf)
 
+# With the other headers: <CZ/AK/CZKayVersion.h>
 install_data(
     conf_file,
-    install_dir: HEADERS_INSTALL_DIR)
+    install_dir: join_paths(HEADERS_INSTALL_DIR, 'CZ/AK'))
 
 add_project_arguments([
     '-DCZ_KAY_ASSETS_DIR="@0@"'.format(ASSETS_INSTALL_DIR),
@@ -45,7 +46,7 @@ cz_skia_dep     = dependency('cz-skia', fallback:['cz-skia', 'cz_skia_dep'], inc
 cz_ream_dep     = dependency('cz-ream', fallback:['cz-ream', 'cz_ream_dep'])
 cz_asset_broker_dep = dependency('cz-asset-broker', fallback:['cz-asset-broker', 'cz_asset_broker_dep'])
 xkbcommon_dep   = dependency('xkbcommon')
-yoga_dep        = dependency('yoga', modules: ['yoga::yogacore'])
+yoga_dep        = dependency('cz-yoga', fallback:['cz-yoga', 'cz_yoga_dep'])
 
 deps = [
   cz_core_dep,
