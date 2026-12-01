@@ -651,7 +651,9 @@ skipDamage:
         break;
     }
 
-    if (renderable->m_opacity <= 0.f || renderable->m_colorFactor.fA <= 0.f)
+    // Draws nothing: fully transparent, or a solid color with alpha 0 (e.g. a transparent container rect)
+    if (renderable->m_opacity <= 0.f || renderable->m_colorFactor.fA <= 0.f ||
+        (renderable->m_renderableHint == AKRenderable::RenderableHint::SolidColor && SkColorGetA(renderable->m_color) == 0))
         renderable->tData->invisble.setRect(node->m_sceneRect);
     else
         renderable->invisibleRegion.translate(node->m_sceneRect.x(), node->m_sceneRect.y(), &renderable->tData->invisble);
@@ -660,6 +662,10 @@ skipDamage:
     ct->m_opaque.op(renderable->tData->opaque, SkRegion::kUnion_Op);
     renderable->tData->translucent = clip;
     renderable->tData->translucent.op(renderable->tData->opaque, SkRegion::kDifference_Op);
+
+    // Not drawn at all (e.g. opacity 0): not translucent either, so it stays in outInvisible (e.g. a
+    // hidden panel's transparent strip, which compositors can then ignore)
+    renderable->tData->translucent.op(renderable->tData->invisble, SkRegion::kDifference_Op);
 
     if (ct->outInvisible)
     {
