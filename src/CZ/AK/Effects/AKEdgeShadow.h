@@ -74,7 +74,10 @@ public:
     static constexpr UInt32 FadeMs { 90 };
 
 protected:
-    CZEdge m_edge;
+    // CZEdgeNone until the constructor's setEdge(): it skips the layout setup if the edge is
+    // unchanged, so an uninitialized value equal to the edge (memory reused from a destroyed shadow)
+    // left it unsized and invisible
+    CZEdge m_edge { CZEdgeNone };
     /// @cond INTERNAL
     void updateScrolled(bool animated) noexcept;
     CZWeak<AKScroll> m_scroll;
