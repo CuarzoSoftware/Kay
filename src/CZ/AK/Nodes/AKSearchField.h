@@ -65,7 +65,7 @@ protected:
     void updateVisibility() noexcept;
     void updateCursor() noexcept; // Text, or the default one over the clear button
     bool overClearButton() const noexcept;
-    CZAdaptiveColor m_fillColor { 0x26000000, 0x2EFFFFFF };
+    CZAdaptiveColor m_fillColor { 0x12000000, 0x1AFFFFFF };
     /// @endcond
 };
 

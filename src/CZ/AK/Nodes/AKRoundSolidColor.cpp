@@ -57,12 +57,20 @@ void AKRoundSolidColor::onSceneBegin()
 {
     const auto &ch { changes() };
 
-    if (ch.testAnyOf(CHStrokeColor, CHStrokeWidth))
-        enableReplaceImageColor(m_strokeWidth == 0 || SkColorGetA(m_strokeColor) == 0);
+    // Without a stroke the shape is tinted with the color (see AKRenderable::enableReplaceImageColor())
+    const bool tinted { m_strokeWidth == 0 || SkColorGetA(m_strokeColor) == 0 };
 
-    if (ch.testAnyOf(CHBorderRadius, CHLayoutScale, CHStrokeColor, CHStrokeWidth, CHBackgroundColor))
+    if (ch.testAnyOf(CHStrokeColor, CHStrokeWidth))
+        enableReplaceImageColor(tinted);
+
+    // Tinted: an opaque white shape. The painter multiplies the image's alpha by the color's
+    // (RPainter::ReplaceImageColor), so a shape drawn with the color too had its alpha applied
+    // twice (e.g. a 15% fill showed at ~2%). Shared by every fill with the same radii, and not
+    // made again when the color changes. With a stroke both colors are drawn into the image.
+    if (ch.testAnyOf(CHBorderRadius, CHLayoutScale, CHStrokeColor, CHStrokeWidth) || (!tinted && ch.test(CHBackgroundColor)))
     {
-        m_asset = theme()->RRect9Patch.get(m_borderRadius.fTL, m_borderRadius.fTR, m_borderRadius.fBR, m_borderRadius.fBL, scale(), backgroundColor(), strokeWidth(), strokeColor());
+        m_asset = theme()->RRect9Patch.get(m_borderRadius.fTL, m_borderRadius.fTR, m_borderRadius.fBR, m_borderRadius.fBL, scale(),
+                                           tinted ? SK_ColorWHITE : backgroundColor(), strokeWidth(), strokeColor());
 
         // It couldn't be created (e.g. the asset broker failed for this device): nothing is drawn,
         // rather than crashing
