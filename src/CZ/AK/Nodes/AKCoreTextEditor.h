@@ -38,6 +38,13 @@
  * - It takes keyboard focus when clicked, and drops it when a press lands outside it (emitting
  *   onEditingFinished).
  *
+ * #### Scrolling
+ * Laid out narrower than its text (e.g. AKTextInput's, which shrinks to its box), the text scrolls
+ * horizontally while it's edited: the caret is always in view (typing past the right edge moves the
+ * text left), and dragging a selection past an edge keeps scrolling that way, faster the further
+ * the pointer is. When editing ends it's shown from its start again. Wrapped text (setWrapWidth())
+ * never scrolls.
+ *
  * Copy & paste use AKApp::clipboard() (unavailable without one).
  *
  * Positions (selection, caret) are byte offsets into text() (UTF-8), always at code point boundaries.
@@ -180,14 +187,17 @@ public:
 
     /* ----------------------------------- Geometry ----------------------------------- */
 
-    /** @brief The text position closest to @p pos (node coordinates). */
+    /** @brief The text position closest to @p pos (text coordinates: node coordinates plus scrollX()). */
     size_t positionAt(SkPoint pos) const noexcept;
 
-    /** @brief Where the caret is drawn for @p pos (node coordinates). */
+    /** @brief Where the caret is drawn for @p pos (text coordinates, see positionAt()). */
     SkRect caretRect(size_t pos) const noexcept;
 
-    /** @brief Bounds of the laid-out text (node coordinates, e.g. to fit a background to it). */
+    /** @brief Bounds of the laid-out text (text coordinates, e.g. to fit a background to it). */
     SkRect textBounds() const noexcept;
+
+    /** @brief How far the text is scrolled to the left (see Scrolling), 0 if it isn't. */
+    SkScalar scrollX() const noexcept { return m_scrollX; }
 
     /* ------------------------------------ Signals ------------------------------------ */
 
@@ -208,6 +218,7 @@ public:
 
 protected:
     void bakeEvent(const AKBakeEvent &event) override;
+    void layoutEvent(const CZLayoutEvent &event) override;
     void keyboardEnterEvent(const CZKeyboardEnterEvent &event) override;
     void keyboardKeyEvent(const CZKeyboardKeyEvent &event) override;
     void keyboardLeaveEvent(const CZKeyboardLeaveEvent &event) override;
@@ -225,6 +236,11 @@ private:
     void relayout() noexcept;
     void updateMaps() noexcept;
     void updateCaret() noexcept;
+    SkScalar viewportWidth() const noexcept;
+    void setScrollX(SkScalar x) noexcept;
+    void scrollToCaret() noexcept;
+    void dragTo(SkPoint pos) noexcept;
+    void autoScroll() noexcept;
     void restartBlink() noexcept;
     void replace(size_t from, size_t to, const std::string &with, bool typing) noexcept;
     void moveCaret(size_t pos, bool extend) noexcept;
@@ -241,7 +257,7 @@ private:
     size_t lineEdge(size_t pos, bool end) const noexcept;
     size_t verticalPos(size_t pos, bool down) noexcept;
     SkScalar alignedX() const noexcept;
-    SkPoint localPointer() const noexcept;
+    SkPoint localPointer() const noexcept; // In text coordinates
 
     std::string m_text;
     std::vector<size_t> m_u8ToU16, m_u16ToU8;
@@ -264,6 +280,11 @@ private:
     UInt64 m_lastClickMs { 0 };
     SkPoint m_lastClickPos {};
     size_t m_dragStart { 0 }, m_dragEnd { 0 };
+
+    // Scrolling (see the class's docs): the text's x at the node's left edge, and the timer that
+    // keeps scrolling while a selection is dragged past an edge
+    SkScalar m_scrollX { 0.f };
+    CZTimer m_autoScroll;
 
     std::vector<UndoState> m_undo, m_redo;
     bool m_lastEditTyping { false };

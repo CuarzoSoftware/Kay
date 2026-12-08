@@ -14,6 +14,7 @@
 #include <CZ/Core/Events/CZKeyboardLeaveEvent.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
+#include <CZ/Core/Events/CZLayoutEvent.h>
 #include <CZ/Ream/RPass.h>
 #include <CZ/Ream/RSurface.h>
 #include <CZ/skia/core/SkCanvas.h>
@@ -29,6 +30,7 @@ using namespace skia::textlayout;
 static constexpr UInt32 BlinkMs { 530 };
 static constexpr SkScalar MultiClickDistance { 4.f };
 static constexpr size_t UndoLimit { 100 };
+static constexpr UInt32 AutoScrollMs { 16 };
 static const CZAdaptiveColor UnfocusedSelection { 0x40808080, 0x50808080 };
 
 static bool IsContinuationByte(char c) noexcept { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
@@ -75,6 +77,8 @@ AKCoreTextEditor::AKCoreTextEditor(const std::string &text, AKNode *parent) noex
         m_caretNode.setOpacity(m_caretNode.opacity() > 0.5f ? 0.f : 1.f);
         timer->start(BlinkMs);
     });
+
+    m_autoScroll.setCallback([this](CZTimer*) { autoScroll(); });
 
     // The text color and the selection highlight follow the color scheme
     onColorSchemeChanged.subscribe(this, [this](CZColorScheme) {
@@ -612,7 +616,7 @@ size_t AKCoreTextEditor::verticalPos(size_t pos, bool down) noexcept
 SkPoint AKCoreTextEditor::localPointer() const noexcept
 {
     const SkPoint pos { AKApp::Get()->pointer().pos() };
-    return SkPoint::Make(pos.x() - SkScalar(worldRect().x()), pos.y() - SkScalar(worldRect().y()));
+    return SkPoint::Make(pos.x() - SkScalar(worldRect().x()) + m_scrollX, pos.y() - SkScalar(worldRect().y()));
 }
 
 /* ------------------------------------------ Layout ------------------------------------------ */
@@ -673,6 +677,12 @@ void AKCoreTextEditor::relayout() noexcept
 
 void AKCoreTextEditor::updateCaret() noexcept
 {
+    // While editing, the caret in view (the text scrolls if it's wider than the node); from its start otherwise
+    if (editing())
+        scrollToCaret();
+    else
+        setScrollX(0.f);
+
     const bool shown { editing() && !hasSelection() };
     m_caretNode.setVisible(shown);
 
@@ -680,10 +690,70 @@ void AKCoreTextEditor::updateCaret() noexcept
         return;
 
     const SkRect r { caretRect(m_caret) };
-    m_caretNode.layout().setPosition(YGEdgeLeft, std::min(r.left(), SkScalar(std::max(0, m_size.width() - 1))));
+    m_caretNode.layout().setPosition(YGEdgeLeft, std::min(r.left(), SkScalar(std::max(0, m_size.width() - 1))) - m_scrollX);
     m_caretNode.layout().setPosition(YGEdgeTop, r.top());
     m_caretNode.layout().setWidth(1.f);
     m_caretNode.layout().setHeight(r.height());
+}
+
+SkScalar AKCoreTextEditor::viewportWidth() const noexcept
+{
+    // What the layout gave it (AKTextInput: its box), the text's width before it's laid out
+    const float width { layout().calculatedWidth() };
+    return std::isnan(width) || width <= 0.f ? SkScalar(m_size.width()) : SkScalar(width);
+}
+
+void AKCoreTextEditor::setScrollX(SkScalar x) noexcept
+{
+    const SkScalar max { m_wrapWidth > 0.f ? 0.f : std::max(0.f, SkScalar(m_size.width()) - viewportWidth()) };
+    x = std::round(std::clamp(x, 0.f, max));
+
+    if (x == m_scrollX)
+        return;
+
+    m_scrollX = x;
+    addChange(CHText);
+    addDamage(AK_IRECT_INF);
+}
+
+void AKCoreTextEditor::scrollToCaret() noexcept
+{
+    const SkScalar width { viewportWidth() };
+    const SkScalar x { caretRect(m_caret).left() };
+    SkScalar scroll { m_scrollX };
+
+    if (x - scroll > width - 1.f)
+        scroll = x - width + 1.f;
+    else if (x < scroll)
+        scroll = x;
+
+    setScrollX(scroll); // Clamped: deleting text near the end brings back what fits
+}
+
+void AKCoreTextEditor::autoScroll() noexcept
+{
+    if (!m_dragging)
+        return;
+
+    // How far the pointer is past an edge: the further, the faster
+    const SkScalar width { viewportWidth() };
+    const SkScalar x { localPointer().x() - m_scrollX };
+    const SkScalar past { x < 0.f ? x : x > width ? x - width : 0.f };
+
+    if (past == 0.f)
+        return;
+
+    const SkScalar step { std::min(24.f, 2.f + std::abs(past) * 0.4f) };
+    const SkScalar before { m_scrollX };
+    setScrollX(m_scrollX + (past < 0.f ? -step : step));
+
+    // The selection follows, up to the edge
+    SkPoint pos { localPointer() };
+    pos.fX = std::clamp(pos.x() - m_scrollX, 0.f, width) + m_scrollX;
+    dragTo(pos);
+
+    if (m_scrollX != before)
+        m_autoScroll.start(AutoScrollMs);
 }
 
 void AKCoreTextEditor::restartBlink() noexcept
@@ -707,6 +777,7 @@ void AKCoreTextEditor::bakeEvent(const AKBakeEvent &e)
     c->save();
     c->clipIRect(SkIRect::MakeSize(worldRect().size()));
     c->clear(SK_ColorTRANSPARENT);
+    c->translate(-m_scrollX, 0.f);
 
     // Selection highlight behind the text
     if (selectable() && hasSelection() && m_paragraph)
@@ -723,6 +794,14 @@ void AKCoreTextEditor::bakeEvent(const AKBakeEvent &e)
         m_paragraph->paint(c, 0.f, 0.f);
 
     c->restore();
+}
+
+void AKCoreTextEditor::layoutEvent(const CZLayoutEvent &event)
+{
+    AKBakeable::layoutEvent(event);
+
+    // Another width: the scroll is clamped again, the caret kept in view
+    updateCaret();
 }
 
 /* ------------------------------------------- Input ------------------------------------------- */
@@ -755,6 +834,7 @@ void AKCoreTextEditor::keyboardLeaveEvent(const CZKeyboardLeaveEvent &event)
 {
     AKBakeable::keyboardLeaveEvent(event);
     m_blink.stop();
+    m_autoScroll.stop();
     m_dragging = false;
     m_lastEditTyping = false;
 
@@ -888,6 +968,7 @@ void AKCoreTextEditor::pointerButtonEvent(const CZPointerButtonEvent &e)
     if (!e.pressed)
     {
         m_dragging = false;
+        m_autoScroll.stop();
 
         if (scene() && scene()->pointerGrab() == this)
             scene()->setPointerGrab(nullptr);
@@ -947,7 +1028,21 @@ void AKCoreTextEditor::pointerMoveEvent(const CZPointerMoveEvent &e)
         return;
 
     e.accept();
-    const size_t pos { positionAt(localPointer()) };
+
+    // Up to the edges: past them, the text scrolls (autoScroll()) and the selection follows it
+    const SkScalar width { viewportWidth() };
+    SkPoint pos { localPointer() };
+    const SkScalar x { pos.x() - m_scrollX };
+    pos.fX = std::clamp(x, 0.f, width) + m_scrollX;
+    dragTo(pos);
+
+    if ((x < 0.f || x > width) && !m_autoScroll.running())
+        m_autoScroll.start(AutoScrollMs);
+}
+
+void AKCoreTextEditor::dragTo(SkPoint point) noexcept
+{
+    const size_t pos { positionAt(point) };
 
     if (m_clickCount == 1)
         setSelection(m_dragStart, pos);

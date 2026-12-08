@@ -28,6 +28,8 @@ AKTextInput::AKTextInput(const std::string &placeholderText, AKNode *parent) noe
     editor.setEditable(true);
     editor.setMaxLines(1);
     editor.layout().setFlex(1.f);
+    editor.layout().setFlexShrink(1.f); // Longer text than fits: as wide as the box, and it scrolls
+    editor.layout().setMinWidth(0.f);
     editor.setFocusArea(this); // Presses on the box (its padding, the toggle) keep the focus
 
     const SkRegion empty;
