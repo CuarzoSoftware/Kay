@@ -18,6 +18,9 @@
  *   (the button's AKWindowButton::onClick), anywhere else nothing.
  * - The third button makes the window fullscreen, toggles maximized while Alt is held, and exits
  *   fullscreen while fullscreen (its type()). Minimizing is disabled while fullscreen.
+ * - Actions the window can't perform (see setAvailableActions()) are gray and ignore clicks. A
+ *   window that can be maximized but not made fullscreen shows Maximize on the third button
+ *   without holding Alt.
  *
  * It only shows the buttons and reports clicks: performing the actions (and hiding the group when
  * the window doesn't need it, e.g. fullscreen or server-side decorated) is up to the toolkit
@@ -40,6 +43,24 @@ public:
 
     /** @brief Updates the buttons' types and states (see the class description). */
     void updateButtons() noexcept;
+
+    /**
+     * @brief What the window can do, e.g. what the compositor supports and the app allows (all by
+     *        default). Marco's MToplevel sets it from MToplevel::availableCapabilities().
+     *
+     * Unavailable actions are gray and ignore clicks. Without fullscreen, the third button
+     * maximizes (no Alt needed).
+     */
+    void setAvailableActions(bool minimize, bool maximize, bool fullscreen) noexcept;
+
+    /** @brief Whether the window can be minimized (see setAvailableActions()). */
+    bool canMinimize() const noexcept { return m_canMinimize; }
+
+    /** @brief Whether the window can be maximized (see setAvailableActions()). */
+    bool canMaximize() const noexcept { return m_canMaximize; }
+
+    /** @brief Whether the window can be made fullscreen (see setAvailableActions()). */
+    bool canFullscreen() const noexcept { return m_canFullscreen; }
 
 protected:
     /** @brief Scene-level filter that tracks the Alt key (switches the third button to Maximize). */
@@ -65,6 +86,7 @@ private:
 
     bool m_hover { false };
     bool m_alt { false };
+    bool m_canMinimize { true }, m_canMaximize { true }, m_canFullscreen { true };
     AKWindowButton *m_pressed { nullptr };
     bool m_pressedInside { false };
 };

@@ -32,19 +32,41 @@ bool AKWindowButtonGroup::fullscreen() const noexcept
     return scene() && scene()->windowState().has(CZWinFullscreen);
 }
 
+void AKWindowButtonGroup::setAvailableActions(bool minimize, bool maximize, bool fullscreen) noexcept
+{
+    if (minimize == m_canMinimize && maximize == m_canMaximize && fullscreen == m_canFullscreen)
+        return;
+
+    m_canMinimize = minimize;
+    m_canMaximize = maximize;
+    m_canFullscreen = fullscreen;
+    updateButtons();
+}
+
 void AKWindowButtonGroup::updateButtons() noexcept
 {
-    // Third button: fullscreen (maximize while Alt is held), exit fullscreen while fullscreen
+    /* Third button: exits fullscreen while fullscreen. Otherwise fullscreen, maximize while Alt is
+     * held; maximize without fullscreen (Alt or not), gray if neither can be done. */
     const bool fs { fullscreen() };
-    maximizeButton.setType(fs ? AKWindowButton::UnsetFullscreen :
-                           m_alt ? AKWindowButton::Maximize : AKWindowButton::Fullscreen);
+    AKWindowButton::Type third;
+
+    if (fs)
+        third = AKWindowButton::UnsetFullscreen;
+    else if (m_canFullscreen && !(m_alt && m_canMaximize))
+        third = AKWindowButton::Fullscreen;
+    else
+        third = AKWindowButton::Maximize;
+
+    maximizeButton.setType(third);
 
     for (AKWindowButton *b : { &closeButton, &minimizeButton, &maximizeButton })
     {
         AKWindowButton::State state { activated() ? AKWindowButton::Normal : AKWindowButton::Disabled };
 
-        if (b == &minimizeButton && fs)
-            state = AKWindowButton::Disabled; // Can't minimize a fullscreen window
+        if (b == &minimizeButton && (fs || !m_canMinimize))
+            state = AKWindowButton::Disabled; // Can't minimize a fullscreen window (or at all)
+        else if (b == &maximizeButton && third == AKWindowButton::Maximize && !m_canMaximize)
+            state = AKWindowButton::Disabled; // Neither fullscreen nor maximized
         else if (b == m_pressed && m_pressedInside)
             state = AKWindowButton::Pressed;
         else if (m_hover)
