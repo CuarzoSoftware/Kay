@@ -120,6 +120,17 @@ public:
     void setTruncates(bool truncates) noexcept;
     bool truncates() const noexcept;
 
+    /**
+     * @brief Breaks the text into lines to fit the width the layout gives it (e.g. a description
+     *        in a form row), as tall as its lines.
+     *
+     * Its size is measured by the layout (a Yoga measure function): never wider than the text, and
+     * as narrow as its container (e.g. stretched in a column, or shrunk in a row). Its width and
+     * height can't be set meanwhile. Off by default; turning it on turns truncation off.
+     */
+    void setWraps(bool wraps) noexcept;
+    bool wraps() const noexcept;
+
     /** @brief Line height (as a multiple of the font size; only applied when height override is on). */
     bool setLineHeight(SkScalar lineHeight) noexcept;
     SkScalar lineHeight() const noexcept { return m_textStyle.getHeight(); }
@@ -176,6 +187,8 @@ protected:
     // Truncated (see setTruncates()): lays the paragraph out at the node's width if it's narrower
     // than the text, else unbounded. Called after every unbounded layout and when the size changes.
     void layoutParagraph() noexcept;
+    // Wrapped (see setWraps()): the size of the text laid out within the width Yoga offers
+    static YGSize Measure(YGNodeConstRef node, float width, YGMeasureMode widthMode, float height, YGMeasureMode heightMode);
     // Flags the change, re-lays out the paragraph and re-bakes. Called by every style setter.
     void applyStyleChange(Change change) noexcept;
     // Applies a resolved glyph color via the foreground paint (which overrides TextStyle::setColor),

@@ -278,6 +278,10 @@ void AKText::bakeEvent(const AKBakeEvent &e)
         CHFontSize, CHFontFamilies, CHFontStyle, CHColor, CHLetterSpacing, CHLineHeight))
         return;
 
+    // Wrapped: measuring may have laid it out at other widths meanwhile
+    if (wraps())
+        layoutParagraph();
+
     auto pass { e.surface->beginPass(RPassCap_SkCanvas) };
     auto *c { pass->getCanvas() };
 
@@ -301,6 +305,17 @@ void AKText::updateDimensions() noexcept
     }
 
     updateParagraph();
+
+    // Wrapped: measured by the layout (see Measure())
+    if (wraps())
+    {
+        layout().setWidthAuto();
+        layout().setHeightAuto();
+        YGNodeMarkDirty(layout().ygNode());
+        addDamage(AK_IRECT_INF);
+        return;
+    }
+
     // Truncated: never narrower than the text (rounding down would cut it, see layoutParagraph())
     const SkScalar textWidth { m_paragraph->getMaxIntrinsicWidth() };
     layout().setWidth(truncates() ? SkScalarCeilToScalar(textWidth) : SkScalarRoundToScalar(textWidth));
@@ -380,6 +395,17 @@ void AKText::layoutParagraph() noexcept
     if (!m_paragraph)
         return;
 
+    // Wrapped: at the node's width (the one Yoga measured it for, see Measure())
+    if (wraps())
+    {
+        const SkScalar width { SkScalar(worldRect().width()) };
+
+        if (width > 0.f && width != m_paragraph->getMaxWidth())
+            m_paragraph->layout(width);
+
+        return;
+    }
+
     if (!truncates())
         return;
 
@@ -414,6 +440,56 @@ void AKText::setTruncates(bool truncates) noexcept
     updateDimensions();
 }
 
+void AKText::setWraps(bool wraps) noexcept
+{
+    if (this->wraps() == wraps)
+        return;
+
+    if (wraps)
+    {
+        setTruncates(false);
+        YGNodeSetContext(layout().ygNode(), this);
+        YGNodeSetMeasureFunc(layout().ygNode(), &AKText::Measure);
+    }
+    else
+        YGNodeSetMeasureFunc(layout().ygNode(), nullptr);
+
+    addChange(CHParagraphStyle);
+    updateDimensions();
+}
+
+bool AKText::wraps() const noexcept
+{
+    return YGNodeHasMeasureFunc(layout().ygNode());
+}
+
+YGSize AKText::Measure(YGNodeConstRef node, float width, YGMeasureMode widthMode, float, YGMeasureMode)
+{
+    auto *text { static_cast<AKText*>(YGNodeGetContext(node)) };
+
+    if (!text || !text->m_paragraph || text->m_text.empty())
+        return { 0.f, 0.f };
+
+    auto &paragraph { *text->m_paragraph };
+    const float intrinsic { SkScalarCeilToScalar(paragraph.getMaxIntrinsicWidth()) };
+
+    // Undefined: one line per paragraph. Else at most the width offered
+    float lineWidth { intrinsic };
+
+    if (widthMode == YGMeasureModeExactly)
+        lineWidth = width;
+    else if (widthMode == YGMeasureModeAtMost)
+        lineWidth = std::min(width, intrinsic);
+
+    lineWidth = std::max(1.f, lineWidth);
+
+    if (lineWidth != paragraph.getMaxWidth())
+        paragraph.layout(lineWidth);
+
+    const float measured { widthMode == YGMeasureModeExactly ? width : std::min(lineWidth, SkScalarCeilToScalar(paragraph.getLongestLine())) };
+    return { measured, SkScalarCeilToScalar(paragraph.getHeight()) };
+}
+
 bool AKText::truncates() const noexcept
 {
     return m_paragraphStyle.getMaxLines() == 1 && m_paragraphStyle.ellipsized();
@@ -423,7 +499,7 @@ void AKText::layoutEvent(const CZLayoutEvent &event)
 {
     AKBakeable::layoutEvent(event);
 
-    if (!truncates() || !event.changes.has(CZLayoutChangeSize) || !m_paragraph)
+    if ((!truncates() && !wraps()) || !event.changes.has(CZLayoutChangeSize) || !m_paragraph)
         return;
 
     layoutParagraph();

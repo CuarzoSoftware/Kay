@@ -38,7 +38,7 @@ public:
 
     AKSolidColor separator { 0, this };                         ///< At the top (see AKFormSection)
     AKContainer leading { YGFlexDirectionRow, false, this };    ///< Before the texts
-    AKContainer texts { YGFlexDirectionColumn, false, this };   ///< The title and subtitle (flex: 1)
+    AKContainer texts { YGFlexDirectionColumn, false, this };   ///< The title and subtitle (flex: 1, they wrap: see AKText::setWraps())
     AKText title { "", &texts };
     AKText subtitle { "", &texts };
     AKContainer trailing { YGFlexDirectionRow, false, this };   ///< After the texts

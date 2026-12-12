@@ -37,9 +37,12 @@ AKFormRow::AKFormRow(const std::string &titleText, AKNode *parent) noexcept :
     texts.layout().setFlex(1.f);
     texts.layout().setGap(YGGutterRow, 2.f);
 
+    // Both break into lines when the row is narrower than them (the trailing controls keep their size)
     title.setFontSize(13.f);
     title.setText(titleText);
+    title.setWraps(true);
     subtitle.setFontSize(11.f);
+    subtitle.setWraps(true);
     subtitle.setVisible(false);
 
     trailing.layout().setAlignItems(YGAlignCenter);
