@@ -827,6 +827,7 @@ void AKScene::resetTarget() noexcept
     ct->m_isDirty = false;
     ct->m_needsFullRepaint = false;
     ct->m_damage.setEmpty();
+    ct->m_damageSimplifyAt = AKTarget::DamageSimplifyMinComplexity;
     ct->m_opaque.setEmpty();
     ct->m_clip.setEmpty();
     ct->m_translucent.setEmpty();
@@ -1114,6 +1115,30 @@ MSurface *AKScene::window() const noexcept
 void AKScene::addNodeDamage(AKNode &, const SkRegion &damage) noexcept
 {
     ct->m_damage.op(damage, SkRegion::Op::kUnion_Op);
+
+    /* Each union costs as much as the spans m_damage already has. When many nodes change (e.g. a
+     * scrolled list) it fragments into hundreds of them, making the unions, and later each node's
+     * damage intersections in renderNodes(), quadratic. Once complex, it's replaced by its bounds
+     * if that doesn't repaint much more (at least half of them already damaged), otherwise checked
+     * again only when twice as complex (e.g. scattered meters stay exact). */
+    const int complexity { ct->m_damage.computeRegionComplexity() };
+
+    if (complexity >= ct->m_damageSimplifyAt)
+    {
+        const SkIRect bounds { ct->m_damage.getBounds() };
+        UInt64 area { 0 };
+
+        for (SkRegion::Iterator it (ct->m_damage); !it.done(); it.next())
+            area += UInt64(it.rect().width()) * UInt64(it.rect().height());
+
+        if (2 * area >= UInt64(bounds.width()) * UInt64(bounds.height()))
+        {
+            ct->m_damage.setRect(bounds);
+            ct->m_damageSimplifyAt = AKTarget::DamageSimplifyMinComplexity;
+        }
+        else
+            ct->m_damageSimplifyAt = 2 * complexity;
+    }
 
     for (auto &bdt : ct->m_bdts)
         if (SkIRect::Intersects(bdt->captureRectTranslated(), damage.getBounds()))

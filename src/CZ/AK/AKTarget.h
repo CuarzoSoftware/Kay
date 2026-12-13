@@ -156,6 +156,10 @@ private:
     SkRegion            m_clip;
     SkRegion            m_damage;
 
+    // m_damage complexity at which AKScene::addNodeDamage() next checks whether to simplify it
+    static constexpr int DamageSimplifyMinComplexity { 64 };
+    int                 m_damageSimplifyAt { DamageSimplifyMinComplexity };
+
     // Accumulates opaque regions to clip background nodes during AKScene::render()
     SkRegion            m_opaque;
     SkRegion            m_translucent;
