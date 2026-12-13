@@ -41,7 +41,7 @@ public:
         CHLast ///< Marker for subclass chaining.
     };
 
-    /** @brief Constructs an empty group (transparent fill, border radius 10, no stroke). */
+    /** @brief Constructs an empty group (transparent fill, border radius AKTheme::AKButtonBorderRadius, no stroke). */
     AKButtonGroup(AKNode *parent = nullptr) noexcept;
 
     /**

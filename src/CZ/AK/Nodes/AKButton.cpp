@@ -40,13 +40,13 @@ void AKButton::init() noexcept
     layout().setFlexDirection(YGFlexDirectionRow);
 
     // Fixed metrics.
-    layout().setHeight(32);
-    layout().setMinHeight(32);
-    layout().setMaxHeight(32);
+    layout().setHeight(AKTheme::AKButtonHeight);
+    layout().setMinHeight(AKTheme::AKButtonHeight);
+    layout().setMaxHeight(AKTheme::AKButtonHeight);
     layout().setPadding(YGEdgeLeft, 12);
     layout().setPadding(YGEdgeRight, 12);
     layout().setGap(YGGutterAll, 8);
-    setBorderRadius(10);
+    setBorderRadius(AKTheme::AKButtonBorderRadius);
     setStrokeWidth(0); // solid, borderless
 
     SkRegion empty;
@@ -54,16 +54,16 @@ void AKButton::init() noexcept
     m_icon.setInputRegion(&empty);
     m_text.enableReplaceImageColor(true);
     m_icon.enableReplaceImageColor(true);
-    m_icon.setSize(20);
+    m_icon.setSize(16);
 
     m_text.setFontStyle(SkFontStyle(
         SkFontStyle::kMedium_Weight,
         SkFontStyle::Width::kNormal_Width,
         SkFontStyle::Slant::kUpright_Slant));
-    m_text.setFontSize(14);
+    m_text.setFontSize(AKTheme::AKButtonFontSize);
     m_text.setFontFamilies({ SkString("Roboto") });
     m_text.setLetterSpacing(0.1);
-    m_text.setLineHeight(20);
+    m_text.setLineHeight(16);
 
     // Default fill = macOS control accent; content color is auto-derived from it by default
     // (the explicit content color below is the fallback used when auto is disabled).

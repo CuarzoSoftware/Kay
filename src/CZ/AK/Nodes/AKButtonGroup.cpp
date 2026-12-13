@@ -11,7 +11,7 @@
 using namespace CZ;
 
 AKButtonGroup::AKButtonGroup(AKNode *parent) noexcept :
-    AKRoundSolidColor(SK_ColorTRANSPARENT, 10, parent)
+    AKRoundSolidColor(SK_ColorTRANSPARENT, AKTheme::AKButtonBorderRadius, parent)
 {
     setStrokeWidth(0);
     m_hoverColor = AKTheme::ControlHoverFill;

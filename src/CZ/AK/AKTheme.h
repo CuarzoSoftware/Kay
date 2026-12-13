@@ -259,8 +259,12 @@ public:
 
     /* AKButton */
 
-    /// Border radius of AKButton in logical pixels. Defaults to 8.
-    static inline Int32     AKButtonBorderRadius                    { 8 };
+    /// Border radius of AKButton in logical pixels. Defaults to 6.
+    static inline Int32     AKButtonBorderRadius                    { 6 };
+    /// Height of AKButton in logical pixels. Defaults to 24.
+    static inline Int32     AKButtonHeight                          { 24 };
+    /// Label font size of AKButton. Defaults to 13.
+    static inline SkScalar  AKButtonFontSize                        { 13.f };
 
     /* AKTextField */
 
