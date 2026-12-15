@@ -201,7 +201,8 @@ void AKCoreTextEditor::setMaxLines(size_t lines) noexcept
 void AKCoreTextEditor::setSelectable(bool selectable) noexcept
 {
     m_selectable = selectable;
-    setCursor(this->selectable() ? std::optional(CZCursorShape::Text) : std::nullopt);
+    // An I-beam over selectable text, the arrow otherwise (nullopt would hide the cursor)
+    setCursor(this->selectable() ? CZCursorShape::Text : CZCursorShape::Default);
 
     if (!this->selectable())
         setCaret(m_caret);

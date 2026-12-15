@@ -47,6 +47,7 @@ namespace CZ
     class AKContainer;  /* Container for other nodes. Doesn't produce any output on its own */
     class AKRenderable; /* A node that draws directly into an AKTarget */
     class AKBakeable;   /* A node that draws into its own buffer, which is then blitted into an AKTarget */
+    class AKCanvas;     /* An AKBakeable drawn with Skia by its draw(), when asked to (custom controls and views) */
     class AKSubScene;   /* A node whose children are drawn into its own buffer and then rendered into an AKTarget */
 
     class AKSolidColor;
@@ -81,6 +82,7 @@ namespace CZ
     class AKIconTile;
     class AKSwitch;
     class AKIconButton;
+    class AKToolbarButton; /* Borderless icon button of a toolbar (checkable, with an optional menu chevron) */
     class AKFormSection;
     class AKFormRow;
     class AKDisclosureSection;
@@ -108,6 +110,7 @@ namespace CZ
 
     class AKKeyboard;
     class AKPointer;
+    class AKKineticScroller; /* Kinetic scrolling (momentum, rubber band) for views that scroll themselves */
 
     /************ EVENTS *************/
 

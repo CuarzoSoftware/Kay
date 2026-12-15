@@ -1160,6 +1160,20 @@ bool AKScene::event(const CZEvent &event) noexcept
     case CZEvent::Type::PointerScroll:
         pointerScrollEvent((const CZPointerScrollEvent&)event);
         break;
+    case CZEvent::Type::PointerSwipeBegin:
+    case CZEvent::Type::PointerSwipeUpdate:
+    case CZEvent::Type::PointerSwipeEnd:
+    case CZEvent::Type::PointerPinchBegin:
+    case CZEvent::Type::PointerPinchUpdate:
+    case CZEvent::Type::PointerPinchEnd:
+    case CZEvent::Type::PointerHoldBegin:
+    case CZEvent::Type::PointerHoldEnd:
+        // Touchpad gestures: to the node under the pointer (or grabbing it) and its parents, like
+        // scrolls. Nodes handle them in their event() (e.g. a pinch zooming a picture)
+        if (AKApp::Get()->pointer().focus() == this)
+            if (auto *target { pointerGrab() ? pointerGrab() : pointerFocus() })
+                EnqueueAndPropagateToParent(event, target, nullptr, false);
+        break;
     case CZEvent::Type::KeyboardKey:
         keyboardKeyEvent((const CZKeyboardKeyEvent&)event);
         break;
