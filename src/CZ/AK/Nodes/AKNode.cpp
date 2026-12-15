@@ -450,6 +450,10 @@ void AKNode::insertBefore(AKNode *other) noexcept
             assert(m_parent->m_children[m_parentLink+1] == other);
             assert(m_parent->m_children[other->m_parentLink] == other);
 
+            // Adopt the parent's color scheme, as in setParent()
+            if (!isBackgroundEffect && m_parent->colorScheme() != colorScheme())
+                adoptColorScheme(m_parent->colorScheme());
+
             if (!isBackgroundEffect && scene())
                 scene()->m_treeChanged = true;
 
@@ -523,6 +527,10 @@ void AKNode::insertAfter(AKNode *other) noexcept
             for (; next != m_parent->m_children.end(); next++) (*next)->m_parentLink++;
 
             updateSubScene();
+
+            // Adopt the parent's color scheme, as in setParent()
+            if (!isBackgroundEffect && m_parent->colorScheme() != colorScheme())
+                adoptColorScheme(m_parent->colorScheme());
 
             if (!isBackgroundEffect && scene())
                 scene()->m_treeChanged = true;
