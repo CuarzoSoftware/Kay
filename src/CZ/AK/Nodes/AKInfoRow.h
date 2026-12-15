@@ -35,6 +35,9 @@ public:
     SkScalar labelWidth() const noexcept { return m_labelWidth; }
 
     /** @brief Width the value wraps at, or 0 (the default) to never wrap. */
+    /** @brief Size of both texts (FontSize by default). */
+    void setFontSize(SkScalar size) noexcept { label.setFontSize(size); value.setFontSize(size); }
+
     void setValueWidth(SkScalar width) noexcept { value.setWrapWidth(width); }
     SkScalar valueWidth() const noexcept { return value.wrapWidth(); }
 

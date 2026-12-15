@@ -13,7 +13,8 @@ using namespace CZ;
 static constexpr UInt64 MenuDismissGraceMs { 150 };
 
 AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *parent) noexcept :
-    AKRoundSolidColor(0, CZBorderRadius::Make(5), parent)
+    AKRoundSolidColor(0, CZBorderRadius::Make(5), parent),
+    m_labelColor(AKTheme::Label)
 {
     layout().setFlexDirection(YGFlexDirectionRow);
     layout().setAlignItems(YGAlignCenter);
@@ -75,6 +76,12 @@ void AKPopUpButton::setEnabled(bool enabled) noexcept
     m_enabled = enabled;
     m_hover = m_pressed = false;
     setOpacity(enabled ? 1.f : 0.4f);
+    updateColors();
+}
+
+void AKPopUpButton::setLabelColor(CZAdaptiveColor color) noexcept
+{
+    m_labelColor = color;
     updateColors();
 }
 
@@ -140,7 +147,7 @@ void AKPopUpButton::colorSchemeEvent(const CZColorSchemeEvent &e)
 void AKPopUpButton::updateColors() noexcept
 {
     const CZColorScheme scheme { colorScheme() };
-    label.setTextColor(AKTheme::Label);
+    label.setTextColor(m_labelColor);
     chevron.setColor(AKTheme::SecondaryLabel.resolve(scheme));
 
     if (m_pressed || m_menuOpen)

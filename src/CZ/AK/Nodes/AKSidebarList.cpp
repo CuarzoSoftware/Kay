@@ -15,6 +15,11 @@ AKSidebarList::AKSidebarList(AKNode *parent) noexcept : AKScroll(parent)
 AKSidebarList::~AKSidebarList() noexcept
 {
     // Rows go first: nothing to notify about anymore
+    clear();
+}
+
+void AKSidebarList::clear() noexcept
+{
     m_selected = nullptr;
     m_sections.clear();
 }

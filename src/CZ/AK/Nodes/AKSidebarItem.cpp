@@ -1,6 +1,8 @@
 #include <CZ/AK/Nodes/AKSidebarItem.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/AKApp.h>
+#include <CZ/Core/CZTime.h>
+#include <CZ/Core/CZWeak.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerLeaveEvent.h>
 #include <CZ/Core/Events/CZColorSchemeEvent.h>
@@ -8,6 +10,8 @@
 #include <linux/input-event-codes.h>
 
 using namespace CZ;
+
+static constexpr UInt64 DoubleClickMs { 400 };
 
 // Selected while the window isn't activated
 static constexpr CZAdaptiveColor InactiveSelection { 0x1F000000, 0x29FFFFFF };
@@ -25,11 +29,13 @@ AKSidebarItem::AKSidebarItem(const std::string &text, const std::string &iconNam
 
     const SkRegion empty;
     tile.icon.setIconFromName(iconName);
+    tile.setVisible(!iconName.empty()); // Without one, only its text
 
     label.setInputRegion(&empty);
     label.setFontSize(FontSize);
     label.setText(text);
     label.layout().setFlexShrink(1.f);
+    label.setTruncates(true);
 
     updateColors();
 }
@@ -89,6 +95,9 @@ void AKSidebarItem::pointerButtonEvent(const CZPointerButtonEvent &e)
 {
     AKRoundSolidColor::pointerButtonEvent(e);
 
+    if (e.button == BTN_RIGHT && e.pressed)
+        onContextMenu.notify(e);
+
     if (e.button != BTN_LEFT)
         return;
 
@@ -104,7 +113,16 @@ void AKSidebarItem::pointerButtonEvent(const CZPointerButtonEvent &e)
     else if (m_pressed)
     {
         m_pressed = false;
+
+        const UInt64 now { CZTime::Ms() };
+        const bool twice { now - m_lastClickMs < DoubleClickMs };
+        m_lastClickMs = twice ? 0 : now;
+
+        CZWeak<AKSidebarItem> ref { this };
         onClicked.notify();
+
+        if (twice && ref)
+            onDoubleClicked.notify();
     }
 }
 
@@ -126,6 +144,12 @@ void AKSidebarItem::windowStateEvent(const CZWindowStateEvent &e)
     updateColors();
 }
 
+void AKSidebarItem::setEmphasizesSelection(bool emphasizes) noexcept
+{
+    m_emphasizes = emphasizes;
+    updateColors();
+}
+
 void AKSidebarItem::setDropTarget(bool target) noexcept
 {
     if (m_dropTarget == target)
@@ -138,7 +162,7 @@ void AKSidebarItem::setDropTarget(bool target) noexcept
 void AKSidebarItem::updateColors() noexcept
 {
     const CZColorScheme scheme { colorScheme() };
-    const bool emphasized { m_selected && activated() };
+    const bool emphasized { m_selected && m_emphasizes && activated() };
 
     if (!m_selected)
         setBackgroundColor(m_dropTarget ? AKTheme::ControlHoverFill.resolve(scheme) : SK_ColorTRANSPARENT);

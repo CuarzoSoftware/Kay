@@ -67,6 +67,9 @@ public:
     /** @brief The selected row, or nullptr. */
     AKSidebarItem *selectedItem() const noexcept { return m_selected; }
 
+    /** @brief Removes every section with its rows, e.g. to fill it again (onSelectionChanged isn't emitted). */
+    void clear() noexcept;
+
     /** @brief Emitted after the selected row changes (nullptr: none). */
     CZSignal<AKSidebarItem*> onSelectionChanged;
 

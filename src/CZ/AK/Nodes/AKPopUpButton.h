@@ -65,6 +65,9 @@ public:
     void setEnabled(bool enabled) noexcept;
     bool enabled() const noexcept { return m_enabled; }
 
+    /** @brief Color of the text (AKTheme::Label by default). */
+    void setLabelColor(CZAdaptiveColor color) noexcept;
+
     /** @brief The user selected another item (its index), see select(). */
     CZSignal<size_t> onSelected;
 
@@ -90,6 +93,7 @@ protected:
     void updateColors() noexcept;
     std::vector<std::string> m_items;
     size_t m_selected { None };
+    CZAdaptiveColor m_labelColor;
     bool m_enabled { true }, m_hover { false }, m_pressed { false }, m_menuOpen { false };
     UInt64 m_menuClosedMs { 0 }; // When the menu was closed (see pointerButtonEvent())
     /// @endcond

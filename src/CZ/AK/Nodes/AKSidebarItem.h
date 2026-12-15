@@ -32,7 +32,7 @@ public:
      * @brief Creates the row.
      *
      * @param text     The label.
-     * @param iconName An icon of the theme's icon font (e.g. "wifi").
+     * @param iconName An icon of the theme's icon font (e.g. "wifi"), empty: only the text.
      * @param tileColor The tile behind the icon (adaptive; transparent: no tile).
      */
     AKSidebarItem(const std::string &text, const std::string &iconName, CZAdaptiveColor tileColor, AKNode *parent = nullptr) noexcept;
@@ -54,6 +54,13 @@ public:
      */
     void setDropTarget(bool target) noexcept;
     bool dropTarget() const noexcept { return m_dropTarget; }
+
+    /**
+     * @brief Whether it's filled with the accent color while selected (true by default), else with a
+     *        gray (like the sidebars of macOS's Contacts and Notes).
+     */
+    void setEmphasizesSelection(bool emphasizes) noexcept;
+    bool emphasizesSelection() const noexcept { return m_emphasizes; }
 
     /** @brief The tile behind the icon (adaptive; transparent: no tile, the icon gets the label color). */
     void setTileColor(CZAdaptiveColor color) noexcept;
@@ -87,6 +94,12 @@ public:
     /** @brief Emitted when the accessory button is clicked (see setAccessory()). */
     CZSignal<> onAccessoryClicked;
 
+    /** @brief Clicked twice in a row, e.g. to rename it (onClicked is emitted too, for both clicks). */
+    CZSignal<> onDoubleClicked;
+
+    /** @brief Pressed with the right button, e.g. to show its menu. */
+    CZSignal<const CZPointerButtonEvent&> onContextMenu;
+
     AKIconTile tile { "", CZAdaptiveColor(0), Int32(TileSize), this }; ///< The icon on its colored square
     AKText label { "", this };                                    ///< The row's text
 
@@ -104,6 +117,8 @@ protected:
     bool m_selected { false };
     bool m_pressed { false };
     bool m_dropTarget { false };
+    bool m_emphasizes { true };
+    UInt64 m_lastClickMs { 0 };
     /// @endcond
 };
 

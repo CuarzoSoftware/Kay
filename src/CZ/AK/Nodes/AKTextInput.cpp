@@ -67,6 +67,18 @@ void AKTextInput::setText(const std::string &text) noexcept
     placeholder.setVisible(text.empty());
 }
 
+void AKTextInput::setPlain(bool plain) noexcept
+{
+    m_plain = plain;
+    updateColors();
+}
+
+void AKTextInput::setFontSize(SkScalar size) noexcept
+{
+    editor.setFontSize(size);
+    placeholder.setFontSize(size);
+}
+
 void AKTextInput::setPasswordMode(bool enabled) noexcept
 {
     editor.setPasswordMode(enabled);
@@ -100,8 +112,9 @@ void AKTextInput::updateColors() noexcept
 {
     const CZColorScheme scheme { colorScheme() };
     const bool focused { editor.editing() };
-    setBackgroundColor(AKTheme::TextBackground.resolve(scheme));
-    setStrokeColor(focused ? AKTheme::KeyboardFocusIndicator.resolve(scheme) : AKTheme::OpaqueSeparator.resolve(scheme));
+    const bool box { focused || !m_plain };
+    setBackgroundColor(box ? AKTheme::TextBackground.resolve(scheme) : SK_ColorTRANSPARENT);
+    setStrokeColor(focused ? AKTheme::KeyboardFocusIndicator.resolve(scheme) : box ? AKTheme::OpaqueSeparator.resolve(scheme) : SK_ColorTRANSPARENT);
     setStrokeWidth(focused ? 2 : 1);
     editor.setTextColor(AKTheme::Text);
     editor.setSelectionColor(AKTheme::SelectedTextBackground);

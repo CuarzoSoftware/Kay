@@ -28,6 +28,16 @@ public:
     void setText(const std::string &text) noexcept;
     void setPlaceholder(const std::string &text) noexcept { placeholder.setText(text); }
 
+    /**
+     * @brief Without its box until it's being edited (e.g. the fields of a form that reads like a
+     *        page, like the cards of macOS's Contacts). Off by default.
+     */
+    void setPlain(bool plain) noexcept;
+    bool plain() const noexcept { return m_plain; }
+
+    /** @brief Size of the text and the placeholder (FontSize by default). */
+    void setFontSize(SkScalar size) noexcept;
+
     /** @brief Shows each character as a bullet (see AKCoreTextEditor::setPasswordMode()). */
     void setPasswordMode(bool enabled) noexcept;
     bool passwordMode() const noexcept { return editor.passwordMode(); }
@@ -56,6 +66,7 @@ protected:
     /// @cond INTERNAL
     void updateColors() noexcept;
     void updateVisibilityToggle() noexcept;
+    bool m_plain { false };
     /// @endcond
 };
 
