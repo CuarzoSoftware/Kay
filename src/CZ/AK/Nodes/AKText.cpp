@@ -2,6 +2,7 @@
 #include <CZ/AK/Nodes/AKText.h>
 #include <CZ/AK/Events/AKBakeEvent.h>
 #include <CZ/AK/AKTheme.h>
+#include <CZ/AK/AKEmoji.h>
 #include <CZ/AK/AKLog.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/Core/Events/CZLayoutEvent.h>
@@ -361,25 +362,13 @@ void AKText::updateParagraph() noexcept
     const std::string end { m_skText.substr(C, D - C + 1) };
 
     if (!start.empty())
-    {
-        m_builder->pushStyle(m_textStyle);
-        m_builder->addText(start.c_str());
-        m_builder->pop();
-    }
+        AKAddText(*m_builder, m_textStyle, start);
 
     if (!middle.empty())
-    {
-        m_builder->pushStyle(selectedStyle());
-        m_builder->addText(middle.c_str());
-        m_builder->pop();
-    }
+        AKAddText(*m_builder, selectedStyle(), middle);
 
     if (!end.empty())
-    {
-        m_builder->pushStyle(m_textStyle);
-        m_builder->addText(end.c_str());
-        m_builder->pop();
-    }
+        AKAddText(*m_builder, m_textStyle, end);
 
     // std::cout << "Text [" << m_selection[0] << "," << m_selection[1] << "](" << A << "," << B << "," << C << "," << D << "): " << start << "_" << middle << "_" << end << std::endl;
 

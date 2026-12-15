@@ -3,6 +3,7 @@
 #include <CZ/AK/AKClipboard.h>
 #include <CZ/AK/AKScene.h>
 #include <CZ/AK/AKTheme.h>
+#include <CZ/AK/AKEmoji.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/Core/CZMouseSettings.h>
 #include <CZ/Core/CZCore.h>
@@ -645,17 +646,18 @@ void AKCoreTextEditor::relayout() noexcept
     }
 
     auto builder { ParagraphBuilder::make(paragraphStyle, AKApp::Get()->fontCollection()) };
-    builder->pushStyle(style);
 
     if (m_password)
     {
         // One bullet per code point (see updateMaps())
         std::u16string masked(m_u16ToU8.empty() ? 0 : m_u16ToU8.size() - 1, u'\u2022');
+        builder->pushStyle(style);
         builder->addText(masked);
+        builder->pop();
     }
     else
-        builder->addText(m_text.data(), m_text.size());
-    builder->pop();
+        AKAddText(*builder, style, m_text);
+
     m_paragraph = builder->Build();
 
     SkScalar width { m_wrapWidth };
