@@ -1,6 +1,7 @@
 #ifndef CZ_AKBLURIMAGE_H
 #define CZ_AKBLURIMAGE_H
 
+#include <CZ/AK/AKPicture.h>
 #include <CZ/AK/Nodes/AKBakeable.h>
 #include <CZ/Ream/Ream.h>
 
@@ -19,12 +20,7 @@ class CZ::AKBlurImage : public AKBakeable
 {
 public:
     /** @brief How the image is fitted to the node. */
-    enum class SizeMode
-    {
-        Cover,   ///< Fills the node keeping its aspect ratio, cropped (centered).
-        Contain, ///< Fits inside keeping its aspect ratio (centered), backgroundColor() around it.
-        Fill     ///< Stretched to the node.
-    };
+    using SizeMode = AKPicture::Fit;
 
     enum Changes
     {

@@ -14,7 +14,7 @@ namespace CZ { class RImage; }
  * @brief Reads pictures (PNG, JPEG, WebP…): upright, as cameras say they were held, and scaled while
  *        they're decoded, so a huge photo doesn't take more memory than needed.
  *
- * Can be used from any thread, except MakeImage(). SVGs aren't read: see RImage::LoadFile().
+ * Can be used from any thread, except MakeImage() and Load(). SVGs are only read by Load().
  */
 namespace CZ::AKPicture
 {
@@ -36,6 +36,25 @@ namespace CZ::AKPicture
 
     /** @brief The size which fits in @p area, never larger than @p size. */
     SkISize Fitting(SkISize size, SkISize area) noexcept;
+
+    /** @brief How a picture fills an area of another shape. */
+    enum class Fit
+    {
+        Cover,   ///< Fills it keeping its proportions, cropped (centered).
+        Contain, ///< Fits inside keeping its proportions (centered).
+        Fill     ///< Stretched to it.
+    };
+
+    /** @brief The size to make a picture of @p size, to show it over @p area with @p fit: never larger than it is. */
+    SkISize Fitted(SkISize size, SkISize area, Fit fit) noexcept;
+
+    /**
+     * @brief The picture in the file @p path (also an SVG), as large as it needs to be to show it over @p area pixels with @p fit.
+     *
+     * @param pixels If given, the picture decoded, e.g. to know its colors (empty for an SVG).
+     * @return nullptr if it can't be read.
+     */
+    std::shared_ptr<RImage> Load(const std::filesystem::path &path, SkISize area, Fit fit, SkBitmap *pixels = nullptr) noexcept;
 
     /** @brief @p bitmap (from Decode()) as a texture, nullptr if it's empty or it can't be made. */
     std::shared_ptr<RImage> MakeImage(const SkBitmap &bitmap) noexcept;

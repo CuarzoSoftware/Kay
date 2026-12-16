@@ -1,6 +1,7 @@
 #ifndef CZ_AKIMAGEFRAME_H
 #define CZ_AKIMAGEFRAME_H
 
+#include <CZ/AK/AKPicture.h>
 #include <CZ/AK/Nodes/AKRenderable.h>
 #include <CZ/Core/CZTransform.h>
 #include <CZ/Core/CZAlignment.h>
@@ -48,34 +49,10 @@ public:
 
     /**
      * @brief Determines how the image is resized and positioned within the frame.
+     *
+     * Contain (the default) and Cover place it following alignment(), Fill ignores it.
      */
-    enum class SizeMode
-    {
-        /**
-         * @brief Contained mode (default).
-         *
-         * Scales the image to fit within the frame while maintaining its aspect ratio.
-         * The image's position within the frame depends on the `alignment()`.
-         */
-        Contain,
-
-        /**
-         * @brief Cover mode.
-         *
-         * Scales the image to cover the entire frame while maintaining its aspect ratio.
-         * This may cause parts of the image to be clipped.
-         * The image's position within the frame depends on the `alignment()`.
-         */
-        Cover,
-
-        /**
-         * @brief Fill mode.
-         *
-         * Ignores the aspect ratio and resizes the image to match the frame's dimensions exactly.
-         * The image's position within the frame is unaffected by the `alignment()`.
-         */
-        Fill
-    };
+    using SizeMode = AKPicture::Fit;
 
     /**
      * @brief Retrieves the currently displayed in the frame.

@@ -37,6 +37,7 @@ namespace CZ
     class AKBackgroundDamageTracker;
 
     class AKScene;  /* Renders a root AKNode into an AKTarget */
+    struct AKDesktopBackground;
     class AKTarget;
     class AKTarget; /* An AKScene render destination */
     class AKLayout; /* Yoga layout of an AKNode */
