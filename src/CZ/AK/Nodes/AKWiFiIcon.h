@@ -29,8 +29,6 @@ public:
     AKFontIcon fan;   ///< All the arcs, faded
     AKFontIcon bars;  ///< The lit ones
 
-protected:
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
 
 private:
     void updateColors() noexcept;

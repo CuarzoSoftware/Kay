@@ -39,7 +39,6 @@ public:
         Card(AKFormSection &section) noexcept;
     protected:
         void layoutEvent(const CZLayoutEvent &e) override;
-        void colorSchemeEvent(const CZColorSchemeEvent &e) override;
     private:
         friend class AKFormSection;
         void updateColors() noexcept;

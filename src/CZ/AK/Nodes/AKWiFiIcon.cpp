@@ -1,6 +1,5 @@
 #include <CZ/AK/Nodes/AKWiFiIcon.h>
 #include <CZ/AK/AKTheme.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 
 using namespace CZ;
 
@@ -10,10 +9,9 @@ AKWiFiIcon::AKWiFiIcon(UInt8 strength, UInt32 size, AKNode *parent) noexcept :
     bars("wifi", size, this),
     m_color(AKTheme::Label)
 {
-    const SkRegion empty;
-    setInputRegion(&empty);
-    fan.setInputRegion(&empty);
-    bars.setInputRegion(&empty);
+    setPassive();
+    fan.setPassive();
+    bars.setPassive();
     layout().setFlexShrink(0.f);
 
     // Stacked
@@ -43,15 +41,8 @@ void AKWiFiIcon::setColor(CZAdaptiveColor color) noexcept
     updateColors();
 }
 
-void AKWiFiIcon::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKContainer::colorSchemeEvent(e);
-    updateColors();
-}
-
 void AKWiFiIcon::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
-    fan.setColor(AKTheme::TertiaryLabel.resolve(scheme));
-    bars.setColor(m_color.resolve(scheme));
+    fan.setColor(AKTheme::TertiaryLabel);
+    bars.setColor(m_color);
 }

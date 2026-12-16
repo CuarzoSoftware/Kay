@@ -3,24 +3,35 @@
 
 using namespace CZ;
 
-AKRoundSolidColor::AKRoundSolidColor(SkColor color, CZBorderRadius borderRadius, AKNode *parent) noexcept : AKNinePatch({}, {}, parent)
+AKRoundSolidColor::AKRoundSolidColor(CZAdaptiveColor color, CZBorderRadius borderRadius, AKNode *parent) noexcept : AKNinePatch({}, {}, parent)
 {
     enableReplaceImageColor(true);
     setColor(color);
     setBorderRadius(borderRadius);
+
+    // The fill is resolved again by AKRenderable
+    onColorSchemeChanged.subscribe(this, [this](CZColorScheme) { resolveStrokeColor(); });
 }
 
-void AKRoundSolidColor::setBackgroundColor(SkColor color) noexcept
+void AKRoundSolidColor::setBackgroundColor(CZAdaptiveColor color) noexcept
 {
-    if (color == backgroundColor())
+    if (color == adaptiveColor())
         return;
 
     setColor(color);
     addChange(CHBackgroundColor);
 }
 
-void AKRoundSolidColor::setStrokeColor(SkColor color) noexcept
+void AKRoundSolidColor::setStrokeColor(CZAdaptiveColor color) noexcept
 {
+    m_adaptiveStrokeColor = color;
+    resolveStrokeColor();
+}
+
+void AKRoundSolidColor::resolveStrokeColor() noexcept
+{
+    const SkColor color { m_adaptiveStrokeColor.resolve(colorScheme()) };
+
     if (color == m_strokeColor)
         return;
 
@@ -67,7 +78,7 @@ void AKRoundSolidColor::onSceneBegin()
     // (RPainter::ReplaceImageColor), so a shape drawn with the color too had its alpha applied
     // twice (e.g. a 15% fill showed at ~2%). Shared by every fill with the same radii, and not
     // made again when the color changes. With a stroke both colors are drawn into the image.
-    if (ch.testAnyOf(CHBorderRadius, CHLayoutScale, CHStrokeColor, CHStrokeWidth) || (!tinted && ch.test(CHBackgroundColor)))
+    if (ch.testAnyOf(CHBorderRadius, CHLayoutScale, CHStrokeColor, CHStrokeWidth) || (!tinted && ch.test(CHColor)))
     {
         m_asset = theme()->RRect9Patch.get(m_borderRadius.fTL, m_borderRadius.fTR, m_borderRadius.fBR, m_borderRadius.fBL, scale(),
                                            tinted ? SK_ColorWHITE : backgroundColor(), strokeWidth(), strokeColor());
@@ -87,7 +98,7 @@ void AKRoundSolidColor::onSceneBegin()
 
     if (ch.testAnyOf(CHLayoutSize, CHImage, CHBorderRadius, CHColor, CHColorFactor, CHReplaceImageColorEnabled, CHOpacity))
     {
-        if (opacity() >= 1.f && colorFactor().fA >= 1.f && SkColorGetA(color()) == 255)
+        if (effectiveOpacity() >= 1.f && colorFactor().fA >= 1.f && SkColorGetA(color()) == 255)
         {
             opaqueRegion.setRect(m_regions[C].dst);
             opaqueRegion.op(m_regions[T].dst, SkRegion::kUnion_Op);

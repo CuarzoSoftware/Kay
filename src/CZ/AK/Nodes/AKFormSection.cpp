@@ -1,7 +1,6 @@
 #include <CZ/AK/Nodes/AKFormSection.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/Core/Events/CZLayoutEvent.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 
 using namespace CZ;
 
@@ -11,8 +10,7 @@ AKFormSection::AKFormSection(const std::string &titleText, AKNode *parent) noexc
     layout().setGap(YGGutterRow, 8.f);
     layout().setFlexShrink(0.f);
 
-    const SkRegion empty;
-    title.setInputRegion(&empty);
+    title.setPassive();
     title.setFontSize(13.f);
     title.setFontStyle(SkFontStyle(SkFontStyle::kBold_Weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
     title.setTextColor(AKTheme::Label);
@@ -64,14 +62,8 @@ void AKFormSection::Card::layoutEvent(const CZLayoutEvent &e)
         m_section.updateSeparators();
 }
 
-void AKFormSection::Card::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void AKFormSection::Card::updateColors() noexcept
 {
-    setBackgroundColor(CardColor.resolve(colorScheme()));
-    setStrokeColor(CardBorder.resolve(colorScheme()));
+    setBackgroundColor(CardColor);
+    setStrokeColor(CardBorder);
 }

@@ -75,6 +75,21 @@ static void EnqueueAndPropagateToChildren(std::shared_ptr<CZCore> core, std::sha
         EnqueueAndPropagateToChildren(core, event, child);
 }
 
+// The same, leaving out the nodes with a pinned color scheme and their descendants
+static void EnqueueColorScheme(std::shared_ptr<CZCore> core, std::shared_ptr<CZEvent> event, AKNode *root) noexcept
+{
+    if (root->colorSchemePinned())
+        return;
+
+    core->postEvent(event, *root);
+
+    for (auto *effect : root->backgroundEffects())
+        core->postEvent(event, *effect);
+
+    for (auto *child : root->children(true))
+        EnqueueColorScheme(core, event, child);
+}
+
 AKScene::AKScene(bool isSubScene) noexcept : m_isSubScene(isSubScene)
 {
     if (isSubScene)
@@ -475,7 +490,7 @@ void AKScene::calculateNewDamage(AKNode *node)
 
         // A translucent background effect (e.g. a blur fading out) shows what's behind it: that
         // must also be painted into the target, not only captured.
-        if (auto *fx { node->asBackgroundEffect() }; fx && fx->opacity() < 1.f)
+        if (auto *fx { node->asBackgroundEffect() }; fx && fx->effectiveOpacity() < 1.f)
             node->bdt.m_paintAnywayTranslated.op(node->bdt.captureRectTranslated(), SkRegion::Op::kUnion_Op);
         // reactive.op(clip, SkRegion::Op::kIntersect_Op); // remove?
         ct->m_bdts.push_back(&node->bdt);
@@ -652,7 +667,7 @@ skipDamage:
     }
 
     // Draws nothing: fully transparent, or a solid color with alpha 0 (e.g. a transparent container rect)
-    if (renderable->m_opacity <= 0.f || renderable->m_colorFactor.fA <= 0.f ||
+    if (renderable->effectiveOpacity() <= 0.f || renderable->m_colorFactor.fA <= 0.f ||
         (renderable->m_renderableHint == AKRenderable::RenderableHint::SolidColor && SkColorGetA(renderable->m_color) == 0))
         renderable->tData->invisble.setRect(node->m_sceneRect);
     else
@@ -1458,9 +1473,10 @@ void AKScene::colorSchemeEvent(const CZColorSchemeEvent &e) noexcept
 {
     if (!m_root) return;
 
-    // Deliver the event to the root node and every descendant so the whole tree adopts the scheme.
+    // Deliver the event to the root node and every descendant so the whole tree adopts the scheme
+    // (but those pinned to one, see AKNode::pinColorScheme()).
     auto core { CZCore::Get() };
-    EnqueueAndPropagateToChildren(core, e.copy(), m_root);
+    EnqueueColorScheme(core, e.copy(), m_root);
 }
 
 void AKScene::SetPassParamsFromRenderable(std::shared_ptr<RPass> pass, AKRenderable *rend, bool opaque) noexcept
@@ -1472,7 +1488,7 @@ void AKScene::SetPassParamsFromRenderable(std::shared_ptr<RPass> pass, AKRendera
     p->setOption(RPainter::ColorIsPremult, false);
     p->setOption(RPainter::ReplaceImageColor, rend->replaceImageColorEnabled());
     p->setColor(rend->color());
-    p->setOpacity(rend->opacity());
+    p->setOpacity(rend->effectiveOpacity());
 
     auto factor { rend->colorFactor() };
 

@@ -2,6 +2,7 @@
 #define CZ_AKCANVAS_H
 
 #include <CZ/AK/Nodes/AKBakeable.h>
+#include <CZ/Core/CZDoubleClick.h>
 #include <CZ/skia/core/SkCanvas.h>
 #include <CZ/skia/core/SkRegion.h>
 
@@ -54,22 +55,13 @@ public:
     /** @brief The node's size, in points. */
     SkSize size() const noexcept { return SkSize::Make(SkIntToScalar(worldRect().width()), SkIntToScalar(worldRect().height())); }
 
-    /** @brief The pointer's position relative to the node, in points. */
-    SkPoint pointerPos() const noexcept;
-
-    /**
-     * @brief Keeps the pointer events coming to this node while dragging, wherever the pointer
-     *        goes (false: releases it, if it has it).
-     */
-    void grabPointer(bool grab) noexcept;
-
     /**
      * @brief Whether this press is the second one of a double click (call it once per press).
      *
      * Within CZMouseSettings::DoubleClickMs() of the previous press on this node. A third press is
      * the first of the next double click.
      */
-    bool doubleClick() noexcept;
+    bool doubleClick() noexcept { return m_doubleClick.press(); }
 
     /** @brief Whether a Control key is held. */
     static bool Ctrl() noexcept;
@@ -110,7 +102,7 @@ protected:
 private:
     /// @cond INTERNAL
     SkRegion m_opaque;
-    UInt64 m_lastPressMs { 0 };
+    CZDoubleClick m_doubleClick;
     bool m_invisible { false };
     /// @endcond
 };

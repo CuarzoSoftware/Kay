@@ -22,8 +22,7 @@ AKSwitch::AKSwitch(bool on, AKNode *parent) noexcept :
     layout().setFlexShrink(0.f);
 
     const SkScalar knobSize { Height - 2.f * Inset };
-    const SkRegion empty;
-    knob.setInputRegion(&empty);
+    knob.setPassive();
     knob.setBorderRadius(CZBorderRadius::Make(Int32(knobSize / 2.f)));
     knob.setStrokeWidth(1);
     knob.layout().setPositionType(YGPositionTypeAbsolute);

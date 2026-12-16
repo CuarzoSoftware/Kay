@@ -2,6 +2,7 @@
 #define CZ_AKRENDERABLE_H
 
 #include <CZ/AK/Nodes/AKNode.h>
+#include <CZ/Core/CZAdaptive.h>
 #include <CZ/Ream/RBlendMode.h>
 
 /**
@@ -32,7 +33,7 @@ public:
      */
     enum Changes
     {
-        CHOpacity = AKNode::CHLast,   ///< opacity() changed.
+        CHOpacity = AKNode::CHLast,   ///< opacity() or effectiveOpacity() changed.
         CHReplaceImageColorEnabled,   ///< replaceImageColorEnabled() changed.
         CHColor,                      ///< color() changed.
         CHColorFactor,                ///< colorFactor() changed.
@@ -104,6 +105,17 @@ public:
     }
 
     /**
+     * @brief The opacity it's drawn with: opacity() multiplied by the ones of the trees it's in
+     *        (see AKNode::setTreeOpacity()).
+     *
+     * Either one changing sets CHOpacity.
+     */
+    SkScalar effectiveOpacity() const noexcept
+    {
+        return m_opacity * m_inheritedOpacity;
+    }
+
+    /**
      * @brief When enabled, the image's RGB is replaced with color() while keeping the
      *        image's alpha — useful to tint masks/icons. Disabled by default.
      */
@@ -129,18 +141,26 @@ public:
      *
      * Used as the fill for RenderableHint::SolidColor nodes, or as the replacement
      * color when replaceImageColorEnabled() is set. Default is black.
+     *
+     * Given a light and a dark variant (e.g. one of AKTheme's colors), it's resolved again when
+     * the node's color scheme changes. A single SkColor is the same in both.
      */
-    void setColor(SkColor color) noexcept
+    void setColor(CZAdaptiveColor color) noexcept
     {
-        if (color == m_color)
-            return;
-
-        m_color = color;
-        addChange(CHColor);
+        m_adaptiveColor = color;
+        resolveColor();
     }
 
     /**
-     * @brief The solid color (see setColor()).
+     * @brief Both variants of the color set with setColor().
+     */
+    const CZAdaptiveColor &adaptiveColor() const noexcept
+    {
+        return m_adaptiveColor;
+    }
+
+    /**
+     * @brief The solid color, resolved for the current color scheme (see setColor()).
      */
     SkColor color() const noexcept
     {
@@ -251,6 +271,7 @@ protected:
         Opaque,
         Translucent
     };
+    friend class AKNode;
     friend class AKScene;
     friend class AKSubScene;
     SkScalar m_opacity { 1.f };
@@ -273,6 +294,20 @@ protected:
     virtual void renderEvent(const AKRenderEvent &event) = 0;
 private:
     void handleCommonChanges() noexcept;
+
+    // Also called when the color scheme changes (see AKNode::applyColorScheme())
+    void resolveColor() noexcept
+    {
+        const SkColor color { m_adaptiveColor.resolve(colorScheme()) };
+
+        if (color == m_color)
+            return;
+
+        m_color = color;
+        addChange(CHColor);
+    }
+
+    CZAdaptiveColor m_adaptiveColor { SK_ColorBLACK };
 };
 
 #endif // CZ_AKRENDERABLE_H

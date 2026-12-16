@@ -92,7 +92,6 @@ public:
 
 protected:
     void layoutEvent(const CZLayoutEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
     void pointerMoveEvent(const CZPointerMoveEvent &e) override;
 

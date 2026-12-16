@@ -1,9 +1,8 @@
 #ifndef CZ_AKTOOLBARBUTTON_H
 #define CZ_AKTOOLBARBUTTON_H
 
-#include <CZ/AK/Nodes/AKRoundSolidColor.h>
+#include <CZ/AK/Nodes/AKPressable.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
-#include <CZ/Core/CZSignal.h>
 
 /**
  * @brief A borderless icon button of a window's toolbar, like those of macOS's toolbars (Finder's
@@ -23,7 +22,7 @@
  * zoomIn.onClick.subscribe(&zoomIn, [](const CZPointerButtonEvent &){ ... });
  * @endcode
  */
-class CZ::AKToolbarButton : public AKRoundSolidColor
+class CZ::AKToolbarButton : public AKPressable
 {
 public:
     /** @brief Creates the button with the icon @p iconName (of the theme's icon font). */
@@ -35,10 +34,6 @@ public:
 
     /** @brief Replaces the icon (of the theme's icon font). */
     void setIconName(const std::string &iconName) noexcept;
-
-    /** @brief Disabled, its icon is dimmed and it isn't clickable. */
-    void setEnabled(bool enabled) noexcept;
-    bool enabled() const noexcept { return m_enabled; }
 
     /** @brief Checked, it keeps a darker fill (e.g. the tool in use). False by default. */
     void setChecked(bool checked) noexcept;
@@ -55,9 +50,6 @@ public:
      */
     void setIconColor(std::optional<CZAdaptiveColor> color) noexcept;
 
-    /** @brief Clicked (released over it): the release event (e.g. to grab a menu with it). */
-    CZSignal<const CZPointerButtonEvent&> onClick;
-
     /** @brief The icon. */
     AKFontIcon icon { "", IconSize, this };
 
@@ -65,16 +57,12 @@ public:
     AKFontIcon chevron { "expand_more", 12, this };
 
 protected:
-    void pointerEnterEvent(const CZPointerEnterEvent &e) override;
-    void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
-    void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
+    void updateState() noexcept override;
 
 private:
     /// @cond INTERNAL
-    void updateColors() noexcept;
     std::optional<CZAdaptiveColor> m_iconColor;
-    bool m_enabled { true }, m_checked { false }, m_menuIndicator { false }, m_hover { false }, m_pressed { false };
+    bool m_checked { false }, m_menuIndicator { false };
     /// @endcond
 };
 

@@ -7,8 +7,7 @@ using namespace CZ;
 
 AKTextCaret::AKTextCaret(AKNode *parent) noexcept : AKThreePatch(CZOrientation::V, parent)
 {
-    SkRegion empty;
-    setInputRegion(&empty);
+    setPassive();
     setSideSrcRect(AKTheme::TextCaretVThreePatchSideSrcRect);
     setCenterSrcRect(AKTheme::TextCaretVThreePatchCenterSrcRect);
     enableReplaceImageColor(true);

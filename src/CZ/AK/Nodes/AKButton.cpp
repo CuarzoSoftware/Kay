@@ -49,9 +49,8 @@ void AKButton::init() noexcept
     setBorderRadius(AKTheme::AKButtonBorderRadius);
     setStrokeWidth(0); // solid, borderless
 
-    SkRegion empty;
-    m_text.setInputRegion(&empty);
-    m_icon.setInputRegion(&empty);
+    m_text.setPassive();
+    m_icon.setPassive();
     m_text.enableReplaceImageColor(true);
     m_icon.enableReplaceImageColor(true);
     m_icon.setSize(16);

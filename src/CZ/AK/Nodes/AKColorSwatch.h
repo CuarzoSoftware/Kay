@@ -31,9 +31,11 @@ public:
 
 protected:
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
+    void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
 
 private:
     SkColor m_color;
+    bool m_pressed { false };
 };
 
 #endif // CZ_AKCOLORSWATCH_H

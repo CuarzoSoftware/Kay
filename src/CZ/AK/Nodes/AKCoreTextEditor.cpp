@@ -75,8 +75,7 @@ AKCoreTextEditor::AKCoreTextEditor(const std::string &text, AKNode *parent) noex
     setCursor(CZCursorShape::Text);
     setKeyboardFocusable(true);
 
-    SkRegion empty;
-    m_caretNode.setInputRegion(&empty);
+    m_caretNode.setPassive();
     m_caretNode.layout().setPositionType(YGPositionTypeAbsolute);
     m_caretNode.setVisible(false);
 
@@ -1390,8 +1389,7 @@ class AKCoreTextEditor::Tile final : public AKBakeable
 public:
     Tile(AKCoreTextEditor &editor, Int32 index) noexcept : AKBakeable(&editor), m_editor(editor), m_top(index * TileHeight)
     {
-        const SkRegion empty;
-        setInputRegion(&empty);
+        setPassive();
         insertBefore(&editor.m_caretNode);
         layout().setPositionType(YGPositionTypeAbsolute);
         layout().setPosition(YGEdgeTop, SkScalar(m_top));

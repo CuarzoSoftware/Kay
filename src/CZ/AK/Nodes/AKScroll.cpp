@@ -86,6 +86,35 @@ void AKScroll::setOffsetYPercent(SkScalar y) noexcept
     setOffsetY(-m_contentBounds.height() * y + SkScalar(m_contentBounds.fTop));
 }
 
+void AKScroll::reveal(const SkRect &rect, SkScalar marginX, SkScalar marginY) noexcept
+{
+    // The nearest offset that shows [start, end] in a view of the given size
+    const auto axis = [](SkScalar offset, SkScalar start, SkScalar end, SkScalar size, SkScalar margin) -> SkScalar {
+        if (start - margin < -offset || end - start + 2.f * margin > size)
+            return margin - start;
+
+        return end + margin > size - offset ? size - end - margin : offset;
+    };
+
+    const SkScalar x { axis(offsetX(), rect.fLeft, rect.fRight, layout().calculatedWidth(), marginX) };
+    const SkScalar y { axis(offsetY(), rect.fTop, rect.fBottom, layout().calculatedHeight(), marginY) };
+
+    if (x != offsetX() || y != offsetY())
+        setOffset(x, y);
+}
+
+void AKScroll::reveal(const AKNode &node, SkScalar marginY) noexcept
+{
+    SkPoint pos { 0.f, 0.f };
+    const AKNode *n { &node };
+
+    for (; n && n != &m_slot; n = n->parent())
+        pos.offset(n->layout().calculatedLeft(), n->layout().calculatedTop());
+
+    if (n)
+        reveal(SkRect::MakeXYWH(pos.x(), pos.y(), node.layout().calculatedWidth(), node.layout().calculatedHeight()), 0.f, marginY);
+}
+
 static void contentBounds(AKNode *root, SkIRect *bounds) noexcept
 {
     if (!root->visible())
@@ -440,7 +469,7 @@ void AKScroll::layoutEvent(const CZLayoutEvent &e)
 
 bool AKScroll::eventFilter(const CZEvent &event, CZObject &t) noexcept
 {
-    if (event.type() != CZEvent::Type::KeyboardKey)
+    if (!m_keyboardScrolling || event.type() != CZEvent::Type::KeyboardKey)
         return AKContainer::eventFilter(event, t);
 
     const auto &e { static_cast<const CZKeyboardKeyEvent&>(event) };

@@ -21,6 +21,7 @@
 
 #include <CZ/Ream/RSurface.h>
 
+#include <algorithm>
 #include <cassert>
 #include <yoga/Yoga.h>
 
@@ -300,6 +301,8 @@ void AKNode::setParentPrivate(AKNode *parent, bool handleChanges, bool ignoreSlo
             // Adopt the parent's color scheme (e.g. a node added to a dark window).
             if (parent->colorScheme() != colorScheme())
                 adoptColorScheme(parent->colorScheme());
+
+            updateInheritedOpacity();
         }
 
         if (scene())
@@ -319,20 +322,67 @@ void AKNode::setParentPrivate(AKNode *parent, bool handleChanges, bool ignoreSlo
             setScene(nullptr);
 
         updateSubScene();
+        updateInheritedOpacity();
     }
 }
 
 void AKNode::adoptColorScheme(CZColorScheme scheme) noexcept
 {
+    if (!m_colorSchemePinned)
+        propagateColorScheme(scheme);
+}
+
+void AKNode::propagateColorScheme(CZColorScheme scheme) noexcept
+{
     // Set right away (colorScheme() is correct immediately), and notify through the event so nodes
     // overriding colorSchemeEvent() refresh their colors.
-    setColorScheme(scheme);
+    applyColorScheme(scheme);
 
     if (auto core { CZCore::Get() })
         core->postEvent(std::make_shared<CZColorSchemeEvent>(scheme), *this);
 
+    for (AKBackgroundEffect *effect : m_backgroundEffects)
+        effect->adoptColorScheme(scheme);
+
     for (AKNode *child : m_children)
         child->adoptColorScheme(scheme);
+}
+
+void AKNode::updateInheritedOpacity() noexcept
+{
+    SkScalar inherited { 1.f };
+
+    // Effects are faded with the node they're attached to. A sub scene fades its content itself.
+    if (auto *effect { asBackgroundEffect() })
+    {
+        if (effect->targetNode())
+            inherited = effect->targetNode()->m_inheritedOpacity;
+    }
+    else if (m_parent && !m_parent->asSubScene())
+        inherited = m_parent->m_inheritedOpacity;
+
+    inherited *= m_treeOpacity;
+
+    if (m_inheritedOpacity == inherited)
+        return;
+
+    m_inheritedOpacity = inherited;
+
+    if (auto *renderable { asRenderable() })
+        renderable->addChange(AKRenderable::CHOpacity);
+
+    for (AKBackgroundEffect *effect : m_backgroundEffects)
+        effect->updateInheritedOpacity();
+
+    if (!asSubScene())
+        for (AKNode *child : m_children)
+            child->updateInheritedOpacity();
+}
+
+void AKNode::setTreeOpacity(SkScalar opacity) noexcept
+{
+    m_treeOpacity = std::clamp(opacity, 0.f, 1.f);
+    updateInheritedOpacity();
 }
 
 void AKNode::addFlagsAndPropagate(UInt32 flags) noexcept
@@ -454,6 +504,8 @@ void AKNode::insertBefore(AKNode *other) noexcept
             if (!isBackgroundEffect && m_parent->colorScheme() != colorScheme())
                 adoptColorScheme(m_parent->colorScheme());
 
+            updateInheritedOpacity();
+
             if (!isBackgroundEffect && scene())
                 scene()->m_treeChanged = true;
 
@@ -532,6 +584,8 @@ void AKNode::insertAfter(AKNode *other) noexcept
             if (!isBackgroundEffect && m_parent->colorScheme() != colorScheme())
                 adoptColorScheme(m_parent->colorScheme());
 
+            updateInheritedOpacity();
+
             if (!isBackgroundEffect && scene())
                 scene()->m_treeChanged = true;
 
@@ -554,10 +608,39 @@ void AKNode::setColorScheme(CZColorScheme scheme) noexcept
     if (scheme == CZColorScheme::Unknown)
         scheme = CZColorScheme::Light;
 
+    if (m_colorScheme != scheme)
+        adoptColorScheme(scheme);
+}
+
+void AKNode::pinColorScheme(std::optional<CZColorScheme> scheme) noexcept
+{
+    if (scheme)
+    {
+        m_colorSchemePinned = true;
+        propagateColorScheme(*scheme == CZColorScheme::Unknown ? CZColorScheme::Light : *scheme);
+    }
+    else if (m_colorSchemePinned)
+    {
+        m_colorSchemePinned = false;
+
+        if (m_parent)
+            adoptColorScheme(m_parent->colorScheme());
+    }
+}
+
+void AKNode::applyColorScheme(CZColorScheme scheme) noexcept
+{
+    if (scheme == CZColorScheme::Unknown)
+        scheme = CZColorScheme::Light;
+
     if (m_colorScheme == scheme) return;
 
     m_colorScheme = scheme;
     addChange(CHColorScheme);
+
+    if (auto *renderable { asRenderable() })
+        renderable->resolveColor();
+
     onColorSchemeChanged.notify(scheme);
 }
 
@@ -583,6 +666,23 @@ bool AKNode::isPointerOver() const noexcept
 {
     AKPointer &p { AKApp::Get()->pointer() };
     return scene() && scene() == p.focus() && worldRect().contains(p.pos().x(), p.pos().y());
+}
+
+SkPoint AKNode::pointerPos() const noexcept
+{
+    const SkPoint p { AKApp::Get()->pointer().pos() };
+    return { p.x() - SkIntToScalar(worldRect().x()), p.y() - SkIntToScalar(worldRect().y()) };
+}
+
+void AKNode::grabPointer(bool grab) noexcept
+{
+    if (!scene())
+        return;
+
+    if (grab)
+        scene()->setPointerGrab(this);
+    else if (scene()->pointerGrab() == this)
+        scene()->setPointerGrab(nullptr);
 }
 
 bool AKNode::hasPointerFocus() const noexcept
@@ -639,6 +739,7 @@ void AKNode::addBackgroundEffect(AKBackgroundEffect *backgroundEffect) noexcept
 
     m_backgroundEffects.insert(backgroundEffect);
     backgroundEffect->m_targetNode.reset(this);
+    backgroundEffect->updateInheritedOpacity();
     backgroundEffect->onTargetNodeChanged();
 }
 
@@ -650,6 +751,7 @@ void AKNode::removeBackgroundEffect(AKBackgroundEffect *backgroundEffect) noexce
     backgroundEffect->damageTargetsAndPropagate();
     m_backgroundEffects.erase(backgroundEffect);
     backgroundEffect->m_targetNode.reset(nullptr);
+    backgroundEffect->updateInheritedOpacity();
     backgroundEffect->onTargetNodeChanged();
 }
 
@@ -807,7 +909,7 @@ void AKNode::layoutEvent(const CZLayoutEvent &event)
 
 void AKNode::colorSchemeEvent(const CZColorSchemeEvent &event)
 {
-    setColorScheme(event.scheme);
+    applyColorScheme(event.scheme);
 }
 
 void AKNode::windowStateEvent(const CZWindowStateEvent &event)

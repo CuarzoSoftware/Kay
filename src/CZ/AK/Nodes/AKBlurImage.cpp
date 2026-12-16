@@ -64,7 +64,7 @@ void AKBlurImage::bakeEvent(const AKBakeEvent &e)
     const SkIRect bounds { SkIRect::MakeSize(worldRect().size()) };
     e.opaque.setEmpty();
 
-    if (SkColorGetA(m_backgroundColor) == 255 && opacity() >= 1.f)
+    if (SkColorGetA(m_backgroundColor) == 255 && effectiveOpacity() >= 1.f)
         e.opaque.setRect(bounds);
 
     if (e.damage.isEmpty() && !e.changes.testAnyOf(CHImage, CHBlurRadius, CHSizeMode, CHBackgroundColor, CHSize))

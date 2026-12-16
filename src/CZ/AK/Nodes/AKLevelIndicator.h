@@ -40,7 +40,6 @@ public:
     void setOffColor(CZAdaptiveColor color) noexcept;
 
 protected:
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
     /// @cond INTERNAL
     void updateColors() noexcept;
     std::vector<std::unique_ptr<AKRoundSolidColor>> m_segments;

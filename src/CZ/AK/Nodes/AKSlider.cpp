@@ -21,11 +21,9 @@ AKSlider::AKSlider(AKNode *parent) noexcept :
     layout().setHeight(22.f);
 
     // The parts take no input: the slider gets it all.
-    const SkRegion empty;
-
     for (AKNode *part : std::initializer_list<AKNode*>{ &m_track, &m_fill, &m_icon, &m_knob })
     {
-        part->setInputRegion(&empty);
+        part->setPassive();
         part->layout().setPositionType(YGPositionTypeAbsolute);
     }
 
@@ -109,15 +107,13 @@ void AKSlider::setTickCount(UInt32 count) noexcept
     if (count == m_ticks.size())
         return;
 
-    const SkRegion empty;
-
     while (m_ticks.size() > count)
         m_ticks.pop_back();
 
     while (m_ticks.size() < count)
     {
         auto &tick { m_ticks.emplace_back(std::make_unique<AKRoundSolidColor>(0, CZBorderRadius::Make(1), this)) };
-        tick->setInputRegion(&empty);
+        tick->setPassive();
         tick->layout().setPositionType(YGPositionTypeAbsolute);
         tick->setVisible(m_style == Style::Linear);
     }
@@ -134,15 +130,14 @@ void AKSlider::setIconColor(CZAdaptiveColor color) noexcept { m_iconColor = colo
 
 void AKSlider::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
-    m_track.setBackgroundColor(m_trackColor.resolve(scheme));
-    m_fill.setBackgroundColor(m_fillColor.resolve(scheme));
-    m_knob.setBackgroundColor(m_knobColor.resolve(scheme));
-    m_knob.setStrokeColor(m_knobStroke.resolve(scheme));
-    m_icon.setColor(m_iconColor.resolve(scheme));
+    m_track.setBackgroundColor(m_trackColor);
+    m_fill.setBackgroundColor(m_fillColor);
+    m_knob.setBackgroundColor(m_knobColor);
+    m_knob.setStrokeColor(m_knobStroke);
+    m_icon.setColor(m_iconColor);
 
     for (auto &tick : m_ticks)
-        tick->setBackgroundColor(m_tickColor.resolve(scheme));
+        tick->setBackgroundColor(m_tickColor);
 }
 
 void AKSlider::updateGeometry() noexcept
@@ -249,12 +244,6 @@ void AKSlider::layoutEvent(const CZLayoutEvent &e)
 
     if (e.changes.has(CZLayoutChangeSize))
         updateGeometry();
-}
-
-void AKSlider::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKContainer::colorSchemeEvent(e);
-    updateColors();
 }
 
 void AKSlider::pointerButtonEvent(const CZPointerButtonEvent &e)

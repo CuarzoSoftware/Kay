@@ -2,7 +2,7 @@
 #define CZ_AKDISCLOSURESECTION_H
 
 #include <CZ/AK/Nodes/AKContainer.h>
-#include <CZ/AK/Nodes/AKRoundSolidColor.h>
+#include <CZ/AK/Nodes/AKPressable.h>
 #include <CZ/AK/Nodes/AKSolidColor.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
 #include <CZ/AK/Nodes/AKText.h>
@@ -54,20 +54,14 @@ public:
     AKSolidColor separator { 0, this }; ///< The hairline above the header
 
     /// The clickable title row
-    class Header : public AKRoundSolidColor
+    class Header : public AKPressable
     {
     public:
         Header(AKDisclosureSection &section) noexcept;
     protected:
-        void pointerEnterEvent(const CZPointerEnterEvent &e) override;
-        void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
-        void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-        void colorSchemeEvent(const CZColorSchemeEvent &e) override;
+        void clicked(const CZPointerButtonEvent &event) noexcept override;
     private:
-        friend class AKDisclosureSection;
-        void updateColors() noexcept;
         AKDisclosureSection &m_section;
-        bool m_hover { false }, m_pressed { false };
     } header { *this };
 
     AKFontIcon arrow { "arrow_drop_down", 18, &header }; ///< The disclosure triangle

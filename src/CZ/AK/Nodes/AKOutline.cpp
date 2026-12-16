@@ -13,8 +13,7 @@ AKOutline::AKOutline(AKNode *parent) noexcept : AKNinePatch(nullptr, {}, parent)
     setRegionVisibility(C, false);
 
     // Purely decorative
-    const SkRegion empty;
-    setInputRegion(&empty);
+    setPassive();
     addChange(CHOutline);
 }
 

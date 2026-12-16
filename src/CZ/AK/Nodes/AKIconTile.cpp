@@ -9,9 +9,8 @@ AKIconTile::AKIconTile(const std::string &iconName, CZAdaptiveColor color, Int32
     AKRoundSolidColor(0, CZBorderRadius::Make(0), parent),
     m_tileColor(color)
 {
-    const SkRegion empty;
-    setInputRegion(&empty);
-    icon.setInputRegion(&empty);
+    setPassive();
+    icon.setPassive();
     layout().setJustifyContent(YGJustifyCenter);
     layout().setAlignItems(YGAlignCenter);
     layout().setFlexShrink(0.f);

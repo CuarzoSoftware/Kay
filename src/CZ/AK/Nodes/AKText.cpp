@@ -28,8 +28,7 @@ AKText::AKText(const std::string &text, AKNode *parent) noexcept : AKBakeable(pa
     setTextStyle(theme()->DefaultTextStyle);
     setText(text);
     setTextColor(AKTheme::Text);
-    SkRegion empty;
-    setInputRegion(&empty);
+    setPassive();
 
     // Re-resolve the adaptive glyph color (and the selection highlight) when the scheme changes.
     // Skips the re-bake when neither the resolved color nor the selection would look different.
@@ -411,20 +410,27 @@ void AKText::layoutParagraph() noexcept
 
 void AKText::setTruncates(bool truncates) noexcept
 {
-    if (this->truncates() == truncates)
+    if (m_truncates == truncates)
         return;
 
-    if (truncates)
-    {
-        m_paragraphStyle.setMaxLines(1);
-        m_paragraphStyle.setEllipsis(u"…");
-    }
-    else
-    {
-        m_paragraphStyle.setMaxLines(std::numeric_limits<size_t>::max());
-        m_paragraphStyle.setEllipsis(u"");
-    }
+    m_truncates = truncates;
+    updateLineLimit();
+}
 
+void AKText::setMaxLines(size_t lines) noexcept
+{
+    if (m_maxLines == lines)
+        return;
+
+    m_maxLines = lines;
+    updateLineLimit();
+}
+
+void AKText::updateLineLimit() noexcept
+{
+    const size_t lines { m_truncates ? 1 : m_maxLines };
+    m_paragraphStyle.setMaxLines(lines == 0 ? std::numeric_limits<size_t>::max() : lines);
+    m_paragraphStyle.setEllipsis(lines == 0 ? u"" : u"…");
     addChange(CHParagraphStyle);
     updateDimensions();
 }
@@ -477,11 +483,6 @@ YGSize AKText::Measure(YGNodeConstRef node, float width, YGMeasureMode widthMode
 
     const float measured { widthMode == YGMeasureModeExactly ? width : std::min(lineWidth, SkScalarCeilToScalar(paragraph.getLongestLine())) };
     return { measured, SkScalarCeilToScalar(paragraph.getHeight()) };
-}
-
-bool AKText::truncates() const noexcept
-{
-    return m_paragraphStyle.getMaxLines() == 1 && m_paragraphStyle.ellipsized();
 }
 
 void AKText::layoutEvent(const CZLayoutEvent &event)

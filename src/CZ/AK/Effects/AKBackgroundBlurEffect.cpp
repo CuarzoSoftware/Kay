@@ -421,7 +421,7 @@ void AKBackgroundBlurEffect::renderEvent(const AKRenderEvent &p)
 
         // Src (faster) only while fully opaque: faded, it must blend with what's below.
         auto *painter { p.pass->getPainter() };
-        painter->setBlendMode(opacity() < 1.f ? RBlendMode::SrcOver : RBlendMode::Src);
+        painter->setBlendMode(effectiveOpacity() < 1.f ? RBlendMode::SrcOver : RBlendMode::Src);
         painter->drawImage(info, &damage);
     }
     else if (clipType() == RoundRect)
@@ -494,7 +494,7 @@ void AKBackgroundBlurEffect::renderEvent(const AKRenderEvent &p)
         }
 
         // Draw the non-corner stuff (Src only while fully opaque, see above)
-        painter->setBlendMode(opacity() < 1.f ? RBlendMode::SrcOver : RBlendMode::Src);
+        painter->setBlendMode(effectiveOpacity() < 1.f ? RBlendMode::SrcOver : RBlendMode::Src);
         painter->drawImage(imageInfo, &damage);
     }
     else if (clipType() == Path)
@@ -530,8 +530,8 @@ void AKBackgroundBlurEffect::renderEvent(const AKRenderEvent &p)
         // Src (faster) only while fully opaque: faded, it must blend with what's below (which the
         // scene then paints too, see AKScene)
         SkPaint paint;
-        paint.setBlendMode(opacity() < 1.f ? SkBlendMode::kSrcOver : SkBlendMode::kSrc);
-        paint.setAlphaf(std::clamp(opacity(), 0.f, 1.f));
+        paint.setBlendMode(effectiveOpacity() < 1.f ? SkBlendMode::kSrcOver : SkBlendMode::kSrc);
+        paint.setAlphaf(std::clamp(effectiveOpacity(), 0.f, 1.f));
         paint.setAntiAlias(true);
         c.drawImageRect(m_blur2->image()->skImage(),
                         m_blur2->geometry().dst,

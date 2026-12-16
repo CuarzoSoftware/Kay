@@ -118,7 +118,7 @@ public:
      * row): the text is cut at the width it's laid out at. Off by default.
      */
     void setTruncates(bool truncates) noexcept;
-    bool truncates() const noexcept;
+    bool truncates() const noexcept { return m_truncates; }
 
     /**
      * @brief Breaks the text into lines to fit the width the layout gives it (e.g. a description
@@ -130,6 +130,16 @@ public:
      */
     void setWraps(bool wraps) noexcept;
     bool wraps() const noexcept;
+
+    /**
+     * @brief Shows at most @p lines lines, the last one ending with an ellipsis ("…") if there's
+     *        more text (0: all of them, the default).
+     *
+     * For texts broken into lines (see setWraps()), e.g. the start of a message in a notification.
+     */
+    void setMaxLines(size_t lines) noexcept;
+    /** @brief The maximum number of lines, 0 if there's none (see setMaxLines()). */
+    size_t maxLines() const noexcept { return m_maxLines; }
 
     /** @brief Line height (as a multiple of the font size; only applied when height override is on). */
     bool setLineHeight(SkScalar lineHeight) noexcept;
@@ -205,6 +215,9 @@ protected:
     std::unique_ptr<skia::textlayout::ParagraphBuilder> m_builder;
     std::unique_ptr<skia::textlayout::Paragraph> m_paragraph;
     size_t m_selection[2] { 0, 0 };
+    size_t m_maxLines { 0 };
+    bool m_truncates { false };
+    void updateLineLimit() noexcept; // See setTruncates() and setMaxLines()
 };
 
 #endif // CZ_AKTEXT_H

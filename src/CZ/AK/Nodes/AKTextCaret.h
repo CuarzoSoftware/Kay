@@ -10,7 +10,7 @@
  *
  * A thin vertical three-patch tinted with AKTheme::SystemBlue, 16 logical pixels
  * tall by default. Its input region is empty, so it never takes pointer events.
- * Used internally by AKTextField.
+ * Used internally by AKCoreTextEditor.
  */
 class CZ::AKTextCaret : public AKThreePatch
 {

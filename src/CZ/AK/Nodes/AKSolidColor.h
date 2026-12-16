@@ -9,43 +9,26 @@
 /**
  * @brief Node for displaying solid colors.
  *
- * The fill is a @ref CZAdaptiveColor, it is resolved for the current color scheme and re-resolved
- * automatically when the scheme changes (only when the light and dark variants actually differ).
- *
- * The inherited raw AKRenderable::setColor() (a single SkColor) is demoted to protected — use the
- * adaptive setColor()/color() below instead.
+ * The fill is the node's AKRenderable::setColor(): a @ref CZAdaptiveColor, resolved for the current
+ * color scheme and again when it changes.
  */
 class CZ::AKSolidColor : public AKRenderable
 {
 public:
+    /** @brief Creates it, filled with @p color. */
     AKSolidColor(CZAdaptiveColor color, AKNode *parent = nullptr) noexcept :
         AKRenderable(RenderableHint::SolidColor, parent)
     {
         setColor(color);
-
-        onColorSchemeChanged.subscribe(this, [this](CZColorScheme) {
-            AKRenderable::setColor(m_adaptiveColor.resolve(colorScheme()));
-        });
-    }
-
-    /** @brief Sets the adaptive fill color (resolved for the current color scheme). */
-    void setColor(CZAdaptiveColor color) noexcept
-    {
-        m_adaptiveColor = color;
-        AKRenderable::setColor(color.resolve(colorScheme()));
     }
 
     /** @brief The adaptive fill color. */
-    CZAdaptiveColor color() const noexcept { return m_adaptiveColor; }
+    CZAdaptiveColor color() const noexcept { return adaptiveColor(); }
 
 protected:
     using AKRenderable::addDamage;
     using AKRenderable::opaqueRegion;
-    using AKRenderable::setColor;
     void renderEvent(const AKRenderEvent &event) override;
-
-private:
-    CZAdaptiveColor m_adaptiveColor;
 };
 
 #endif // CZ_AKSOLIDCOLOR_H

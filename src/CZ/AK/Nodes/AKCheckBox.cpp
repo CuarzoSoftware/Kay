@@ -17,10 +17,9 @@ AKCheckBox::AKCheckBox(const std::string &labelText, bool checked, AKNode *paren
     setCursor(CZCursorShape::Default);
 
     // Clicks land on the container
-    const SkRegion empty;
-    box.setInputRegion(&empty);
-    check.setInputRegion(&empty);
-    label.setInputRegion(&empty);
+    box.setPassive();
+    check.setPassive();
+    label.setPassive();
 
     box.layout().setWidth(BoxSize);
     box.layout().setHeight(BoxSize);

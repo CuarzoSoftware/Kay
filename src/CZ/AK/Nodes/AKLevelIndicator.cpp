@@ -1,6 +1,5 @@
 #include <CZ/AK/Nodes/AKLevelIndicator.h>
 #include <CZ/AK/AKTheme.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 #include <algorithm>
 #include <cmath>
 
@@ -30,15 +29,13 @@ void AKLevelIndicator::setValue(SkScalar value) noexcept
 
 void AKLevelIndicator::setCount(UInt32 count) noexcept
 {
-    const SkRegion empty;
-
     while (m_segments.size() > count)
         m_segments.pop_back();
 
     while (m_segments.size() < count)
     {
         auto &s { m_segments.emplace_back(std::make_unique<AKRoundSolidColor>(0, CZBorderRadius::Make(Int32(SegmentWidth / 2.f)), this)) };
-        s->setInputRegion(&empty);
+        s->setPassive();
         s->layout().setWidth(SegmentWidth);
         s->layout().setHeight(SegmentHeight);
         s->layout().setFlexShrink(0.f);
@@ -50,12 +47,6 @@ void AKLevelIndicator::setCount(UInt32 count) noexcept
 
 void AKLevelIndicator::setOnColor(CZAdaptiveColor color) noexcept { m_onColor = color; updateColors(); }
 void AKLevelIndicator::setOffColor(CZAdaptiveColor color) noexcept { m_offColor = color; updateColors(); }
-
-void AKLevelIndicator::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKContainer::colorSchemeEvent(e);
-    updateColors();
-}
 
 void AKLevelIndicator::updateColors() noexcept
 {

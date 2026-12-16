@@ -1,7 +1,6 @@
 #include <CZ/AK/Nodes/AKSidebarItem.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/AKApp.h>
-#include <CZ/Core/CZTime.h>
 #include <CZ/Core/CZWeak.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerLeaveEvent.h>
@@ -10,8 +9,6 @@
 #include <linux/input-event-codes.h>
 
 using namespace CZ;
-
-static constexpr UInt64 DoubleClickMs { 400 };
 
 // Selected while the window isn't activated
 static constexpr CZAdaptiveColor InactiveSelection { 0x1F000000, 0x29FFFFFF };
@@ -27,11 +24,10 @@ AKSidebarItem::AKSidebarItem(const std::string &text, const std::string &iconNam
     layout().setPadding(YGEdgeHorizontal, 6.f);
     layout().setGap(YGGutterColumn, 7.f);
 
-    const SkRegion empty;
     tile.icon.setIconFromName(iconName);
     tile.setVisible(!iconName.empty()); // Without one, only its text
 
-    label.setInputRegion(&empty);
+    label.setPassive();
     label.setFontSize(FontSize);
     label.setText(text);
     label.layout().setFlexShrink(1.f);
@@ -114,10 +110,7 @@ void AKSidebarItem::pointerButtonEvent(const CZPointerButtonEvent &e)
     {
         m_pressed = false;
 
-        const UInt64 now { CZTime::Ms() };
-        const bool twice { now - m_lastClickMs < DoubleClickMs };
-        m_lastClickMs = twice ? 0 : now;
-
+        const bool twice { m_doubleClick.press() };
         CZWeak<AKSidebarItem> ref { this };
         onClicked.notify();
 

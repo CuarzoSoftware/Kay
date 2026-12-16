@@ -12,8 +12,7 @@ AKActivityIndicator::AKActivityIndicator(Int32 size, AKNode *parent) noexcept :
     AKBakeable(parent),
     m_color(AKTheme::SecondaryLabel)
 {
-    const SkRegion empty;
-    setInputRegion(&empty);
+    setPassive();
     layout().setFlexShrink(0.f);
     setSize(size);
     m_timer.setCallback([this](CZTimer*){ step(); });

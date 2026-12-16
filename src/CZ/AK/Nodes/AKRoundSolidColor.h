@@ -3,6 +3,7 @@
 
 #include <CZ/AK/Nodes/AKNinePatch.h>
 #include <CZ/AK/AKTheme.h>
+#include <CZ/Core/CZAdaptive.h>
 #include <CZ/Core/CZBorderRadius.h>
 
 /**
@@ -14,6 +15,9 @@
  * the bounds. It is rendered as a nine-patch whose image is a rounded-rect asset
  * cached by the theme (AKTheme::RRect9Patch), so nodes sharing the same radii,
  * colors and scale share one image.
+ *
+ * Both colors are adaptive: given a light and a dark variant (e.g. one of AKTheme's), they're
+ * resolved again when the color scheme changes. A single SkColor is the same in both.
  */
 class CZ::AKRoundSolidColor : public AKNinePatch
 {
@@ -37,18 +41,18 @@ public:
     };
 
     /** @brief Constructs the node with the given fill color and corner radii. */
-    AKRoundSolidColor(SkColor color, CZBorderRadius borderRadius, AKNode *parent = nullptr) noexcept;
+    AKRoundSolidColor(CZAdaptiveColor color, CZBorderRadius borderRadius, AKNode *parent = nullptr) noexcept;
 
     /** @brief Sets the fill color. */
-    void setBackgroundColor(SkColor color) noexcept;
+    void setBackgroundColor(CZAdaptiveColor color) noexcept;
 
-    /** @brief The current fill color. */
+    /** @brief The current fill color (resolved for the current color scheme). */
     SkColor backgroundColor() const noexcept { return color(); }
 
     /** @brief Sets the stroke color. Defaults to black (invisible while strokeWidth() is 0). */
-    void setStrokeColor(SkColor color) noexcept;
+    void setStrokeColor(CZAdaptiveColor color) noexcept;
 
-    /** @brief The current stroke color. */
+    /** @brief The current stroke color (resolved for the current color scheme). */
     SkColor strokeColor() const noexcept { return m_strokeColor; }
 
     /** @brief Sets the stroke width in logical pixels, clamped to >= 0. Defaults to 0 (no stroke). */
@@ -74,6 +78,10 @@ protected:
     CZBorderRadius m_borderRadius { 8 };
     Int32 m_strokeWidth { 0 };
     SkColor m_strokeColor { SK_ColorBLACK };
+
+private:
+    void resolveStrokeColor() noexcept;
+    CZAdaptiveColor m_adaptiveStrokeColor { SK_ColorBLACK };
 };
 
 #endif // AKROUNDSOLIDCOLOR_H

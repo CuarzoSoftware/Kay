@@ -42,7 +42,7 @@ Keyboard events follow the **same focus model** as pointer events. However, a `C
 
 In **Louvre** and **Marco**, key events are already fully populated, so you don’t need to worry. But in other contexts, you should **first feed the raw key event** (key code and pressed state) into `CZKeymap::feed()` to populate the remaining fields before passing the event to `AKApp` or `AKScene`.
 
-Some `AKNode` components, such as `AKTextField`, rely on that additional key information to function correctly.
+Some `AKNode` components, such as `AKTextInput`, rely on that additional key information to function correctly.
 
 `CZKeymap` can also be used to **configure key repeat behavior** (delay and interval settings).
 

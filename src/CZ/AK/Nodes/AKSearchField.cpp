@@ -4,7 +4,6 @@
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
 #include <CZ/Core/Events/CZPointerEnterEvent.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 #include <linux/input-event-codes.h>
 
 using namespace CZ;
@@ -23,8 +22,7 @@ AKSearchField::AKSearchField(const std::string &placeholderText, AKNode *parent)
     enableChildrenClipping(true);
     setCursor(CZCursorShape::Text);
 
-    const SkRegion empty;
-    searchIcon.setInputRegion(&empty);
+    searchIcon.setPassive();
     searchIcon.layout().setFlexShrink(0.f);
 
     TextStyle style { theme()->DefaultTextStyle };
@@ -36,14 +34,14 @@ AKSearchField::AKSearchField(const std::string &placeholderText, AKNode *parent)
     editor.layout().setFlex(1.f);
 
     // Exactly where the editor's text starts.
-    placeholder.setInputRegion(&empty);
+    placeholder.setPassive();
     placeholder.setFontSize(FontSize);
     placeholder.layout().setPositionType(YGPositionTypeAbsolute);
     placeholder.layout().setPosition(YGEdgeLeft, 7.f + 16.f + 5.f);
     placeholder.setText(placeholderText);
 
     // Clicks on it reach the field (see pointerButtonEvent()).
-    clearButton.setInputRegion(&empty);
+    clearButton.setPassive();
     clearButton.layout().setFlexShrink(0.f);
 
     editor.onTextChanged.subscribe(this, [this]{
@@ -115,18 +113,11 @@ void AKSearchField::updateCursor() noexcept
     setCursor(overClearButton() ? CZCursorShape::Default : CZCursorShape::Text);
 }
 
-void AKSearchField::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void AKSearchField::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
-    setBackgroundColor(m_fillColor.resolve(scheme));
-    searchIcon.setColor(AKTheme::SecondaryLabel.resolve(scheme));
-    clearButton.setColor(AKTheme::TertiaryLabel.resolve(scheme));
+    setBackgroundColor(m_fillColor);
+    searchIcon.setColor(AKTheme::SecondaryLabel);
+    clearButton.setColor(AKTheme::TertiaryLabel);
     editor.setTextColor(AKTheme::Label);
     editor.setSelectionColor(AKTheme::SelectedTextBackground);
     placeholder.setTextColor(AKTheme::PlaceholderText);

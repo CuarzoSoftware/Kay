@@ -8,7 +8,7 @@ Ask yourself what your component needs to do:
 
 | If your component... | Derive from | Examples |
 |---|---|---|
-| Is composed entirely of existing nodes (it only arranges/wires them) | AKContainer (or an existing node such as AKRoundSolidColor) | AKButton, AKTextField, AKWindowButtonGroup |
+| Is composed entirely of existing nodes (it only arranges/wires them) | AKContainer (or an existing node such as AKRoundSolidColor) | AKButton, AKTextInput, AKWindowButtonGroup |
 | Fills its rect with GPU-cheap content: an image/texture, a solid color, a mask | AKRenderable | AKImage, AKSolidColor |
 | Draws complex content with Skia (text, paths, gradients, custom vector shapes) | AKBakeable | AKText, AKPath, AKFontIcon |
 | Applies effects/post-processing to a whole subtree, or should cache the composition of its children | AKSubScene | — |

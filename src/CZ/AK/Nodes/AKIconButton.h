@@ -1,10 +1,9 @@
 #ifndef CZ_AKICONBUTTON_H
 #define CZ_AKICONBUTTON_H
 
-#include <CZ/AK/Nodes/AKRoundSolidColor.h>
+#include <CZ/AK/Nodes/AKPressable.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
 #include <CZ/Core/CZAdaptive.h>
-#include <CZ/Core/CZSignal.h>
 
 /**
  * @brief A round, borderless button showing an icon of the theme's icon font.
@@ -12,9 +11,9 @@
  *
  * E.g. the "…" (more_horiz) buttons that open a row's menu in macOS's settings. Hovering it shows
  * a circle behind the icon (AKTheme::ControlHoverFill), pressing it a darker one. setOutlined() draws a ring around the
- * icon (like SF Symbols' "ellipsis.circle").
+ * icon (like SF Symbols' "ellipsis.circle"). It's dimmed while disabled.
  */
-class CZ::AKIconButton : public AKRoundSolidColor
+class CZ::AKIconButton : public AKPressable
 {
 public:
     /** @brief Creates a @p size units button showing @p iconName. */
@@ -27,23 +26,14 @@ public:
     /** @brief Color of the icon (and ring). AKTheme::SecondaryLabel by default. */
     void setIconColor(CZAdaptiveColor color) noexcept;
 
-    void setEnabled(bool enabled) noexcept;
-    bool enabled() const noexcept { return m_enabled; }
-
-    /** @brief Clicked (released over it): the release event (e.g. to grab a popup with it). */
-    CZSignal<const CZPointerButtonEvent&> onClick;
-
     AKFontIcon icon { "", 16, this };
 
 protected:
-    void pointerEnterEvent(const CZPointerEnterEvent &e) override;
-    void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
-    void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
+    void enabledChanged() noexcept override;
     /// @cond INTERNAL
     void updateColors() noexcept;
     CZAdaptiveColor m_iconColor;
-    bool m_outlined { false }, m_enabled { true }, m_hover { false }, m_pressed { false };
+    bool m_outlined { false };
     /// @endcond
 };
 

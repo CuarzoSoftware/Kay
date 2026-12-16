@@ -44,8 +44,7 @@ AKGridView::Batch::Batch(AKNode *parent) noexcept : AKSubScene(parent)
     background.layout().setPositionType(YGPositionTypeAbsolute);
     background.layout().setWidthPercent(100.f);
     background.layout().setHeightPercent(100.f);
-    const SkRegion empty;
-    background.setInputRegion(&empty);
+    background.setPassive();
 }
 
 AKGridView::~AKGridView() noexcept
@@ -484,8 +483,7 @@ void AKGridView::updateCells() noexcept
                     for (size_t r = 0; r < m_batchRows; r++)
                     {
                         auto &stripe { batch->stripes.emplace_back(std::make_unique<AKSolidColor>(m_rowColors->first, batch)) };
-                        const SkRegion empty;
-                        stripe->setInputRegion(&empty);
+                        stripe->setPassive();
                         stripe->layout().setPositionType(YGPositionTypeAbsolute);
                         stripe->layout().setPosition(YGEdgeLeft, 0.f);
                         stripe->layout().setWidthPercent(100.f);

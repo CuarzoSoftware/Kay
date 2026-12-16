@@ -5,6 +5,7 @@
 #include <CZ/AK/Nodes/AKIconTile.h>
 #include <CZ/AK/Nodes/AKText.h>
 #include <CZ/AK/Nodes/AKIconButton.h>
+#include <CZ/Core/CZDoubleClick.h>
 #include <CZ/Core/CZAdaptive.h>
 #include <CZ/Core/CZSignal.h>
 #include <memory>
@@ -118,7 +119,7 @@ protected:
     bool m_pressed { false };
     bool m_dropTarget { false };
     bool m_emphasizes { true };
-    UInt64 m_lastClickMs { 0 };
+    CZDoubleClick m_doubleClick;
     /// @endcond
 };
 

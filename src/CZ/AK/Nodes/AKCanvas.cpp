@@ -4,8 +4,6 @@
 #include <CZ/AK/Events/AKBakeEvent.h>
 #include <CZ/Core/CZCore.h>
 #include <CZ/Core/CZKeymap.h>
-#include <CZ/Core/CZMouseSettings.h>
-#include <CZ/Core/CZTime.h>
 #include <CZ/Ream/RPass.h>
 #include <CZ/Ream/RSurface.h>
 #include <linux/input-event-codes.h>
@@ -77,31 +75,6 @@ void AKCanvas::setOpaque(const SkRect &rect, SkScalar radius) noexcept
 
     if (in.height() > 2 * r)
         m_opaque.op(SkIRect::MakeLTRB(in.left(), in.top() + r, in.right(), in.bottom() - r), SkRegion::kUnion_Op);
-}
-
-SkPoint AKCanvas::pointerPos() const noexcept
-{
-    const SkPoint p { AKApp::Get()->pointer().pos() };
-    return { p.x() - SkIntToScalar(worldRect().x()), p.y() - SkIntToScalar(worldRect().y()) };
-}
-
-void AKCanvas::grabPointer(bool grab) noexcept
-{
-    if (!scene())
-        return;
-
-    if (grab)
-        scene()->setPointerGrab(this);
-    else if (scene()->pointerGrab() == this)
-        scene()->setPointerGrab(nullptr);
-}
-
-bool AKCanvas::doubleClick() noexcept
-{
-    const UInt64 now { CZTime::Ms() };
-    const bool twice { now - m_lastPressMs < CZMouseSettings::DoubleClickMs() };
-    m_lastPressMs = twice ? 0 : now;
-    return twice;
 }
 
 static bool Pressed(UInt32 a, UInt32 b) noexcept

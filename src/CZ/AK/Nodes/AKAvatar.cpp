@@ -76,8 +76,7 @@ AKAvatar::AKAvatar(Int32 size, AKNode *parent) noexcept :
     layout().setAlignItems(YGAlignCenter);
     layout().setFlexShrink(0.f);
 
-    const SkRegion empty;
-    image.setInputRegion(&empty);
+    image.setPassive();
     image.layout().setPositionType(YGPositionTypeAbsolute);
     image.layout().setPosition(YGEdgeLeft, 0.f);
     image.layout().setPosition(YGEdgeTop, 0.f);
@@ -85,7 +84,7 @@ AKAvatar::AKAvatar(Int32 size, AKNode *parent) noexcept :
     image.layout().setHeightPercent(100.f);
     image.setSrcRectMode(AKImage::SrcRectMode::Custom);
 
-    icon.setInputRegion(&empty);
+    icon.setPassive();
     icon.setIconFromName("person");
     icon.setColor(SK_ColorWHITE);
 

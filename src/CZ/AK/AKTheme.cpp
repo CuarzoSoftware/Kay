@@ -110,28 +110,6 @@ ABCore *CZ::AKTheme::assetBroker() noexcept
     return m_assetBroker.get();
 }
 
-std::shared_ptr<RImage> CZ::AKTheme::textFieldRoundHThreePatchImage(Int32 scale) noexcept
-{
-    const auto it { m_textFieldRoundHThreePatchImage.find(scale) };
-
-    if (it != m_textFieldRoundHThreePatchImage.end())
-        return it->second;
-
-    auto *ab { assetBroker() };
-
-    if (!ab)
-        return {};
-
-    const Int32 width { Int32(TextFieldRoundHThreePatchSideSrcRect.width() + TextFieldRoundHThreePatchCenterSrcRect.width()) };
-    const Int32 height { Int32(TextFieldRoundHThreePatchSideSrcRect.height()) };
-    auto image { ab->generate({ ABGenerators::AKTextFieldRoundH3Patch, { width, height, scale }, {} }) };
-
-    if (image)
-        m_textFieldRoundHThreePatchImage[scale] = image;
-
-    return image;
-}
-
 std::shared_ptr<RImage> CZ::AKTheme::textCaretVThreePatchImage(Int32 scale) noexcept
 {
     const auto it { m_textCaretVThreePatchImage.find(scale) };

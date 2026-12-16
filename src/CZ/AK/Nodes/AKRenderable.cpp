@@ -74,7 +74,7 @@ void AKRenderable::handleCommonChanges() noexcept
             m_colorHint = customBlendMode() == RBlendMode::Src ? ColorHint::Opaque : ColorHint::Translucent;
         }
         else
-            m_colorHint = (opacity() * color4f().fA * colorFactor().fA) < 1.f ? ColorHint::Translucent : ColorHint::Opaque;
+            m_colorHint = (effectiveOpacity() * color4f().fA * colorFactor().fA) < 1.f ? ColorHint::Translucent : ColorHint::Opaque;
     }
     else // Image
     {
@@ -83,7 +83,7 @@ void AKRenderable::handleCommonChanges() noexcept
             (customBlendModeEnabled() && c.test(CHCustomBlendMode)))
             addDamage(AK_IRECT_INF);
 
-        m_colorHint = (opacity() < 1.f || colorFactor().fA < 1.f) ? ColorHint::Translucent : ColorHint::UseRegion;
+        m_colorHint = (effectiveOpacity() < 1.f || colorFactor().fA < 1.f) ? ColorHint::Translucent : ColorHint::UseRegion;
     }
 
     if (diminishOpacityOnInactive() && !activated())

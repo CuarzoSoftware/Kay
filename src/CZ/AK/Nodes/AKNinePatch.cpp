@@ -60,7 +60,7 @@ void AKNinePatch::renderEvent(const AKRenderEvent &e)
 
     // Invisible: nothing to draw (e.g. an AKRoundSolidColor with a transparent fill and no stroke,
     // like a row only highlighted while hovered). Each patch is a draw call.
-    if (opacity() <= 0.f || colorFactor().fA <= 0.f || (replaceImageColorEnabled() && SkColorGetA(color()) == 0))
+    if (effectiveOpacity() <= 0.f || colorFactor().fA <= 0.f || (replaceImageColorEnabled() && SkColorGetA(color()) == 0))
         return;
 
     auto *p { e.pass->getPainter() };

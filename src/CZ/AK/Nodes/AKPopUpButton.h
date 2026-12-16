@@ -1,10 +1,9 @@
 #ifndef CZ_AKPOPUPBUTTON_H
 #define CZ_AKPOPUPBUTTON_H
 
-#include <CZ/AK/Nodes/AKRoundSolidColor.h>
+#include <CZ/AK/Nodes/AKPressable.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
 #include <CZ/AK/Nodes/AKText.h>
-#include <CZ/Core/CZSignal.h>
 #include <CZ/Core/CZAdaptive.h>
 #include <string>
 #include <vector>
@@ -19,12 +18,14 @@
  * Borderless, highlighted while hovered or pressed (AKTheme::ControlHoverFill and
  * AKTheme::ControlPressedFill), e.g. at the trailing side of an AKFormRow. Clicking it while its
  * menu is open just closes the menu (it isn't opened again).
+ * Dimmed while disabled (setEnabled()).
+ *
  * It holds the items (setItems()) and the selected one (selectedIndex()), but Kay can't open
  * popup windows: clicking it calls openMenu(), which emits onMenuRequested. Toolkits override it
  * to show the list (e.g. Marco's MPopUpButton, as an MMenu) and call select() with the user's
  * choice, which emits onSelected.
  */
-class CZ::AKPopUpButton : public AKRoundSolidColor
+class CZ::AKPopUpButton : public AKPressable
 {
 public:
     /** @brief Creates it with @p items, the first one selected (if any). */
@@ -61,10 +62,6 @@ public:
     void setMenuOpen(bool open) noexcept;
     bool menuOpen() const noexcept { return m_menuOpen; }
 
-    /** @brief Dimmed and not clickable while disabled. */
-    void setEnabled(bool enabled) noexcept;
-    bool enabled() const noexcept { return m_enabled; }
-
     /** @brief Color of the text (AKTheme::Label by default). */
     void setLabelColor(CZAdaptiveColor color) noexcept;
 
@@ -85,17 +82,16 @@ protected:
      */
     virtual void openMenu(const CZPointerButtonEvent &event) noexcept;
 
-    void pointerEnterEvent(const CZPointerEnterEvent &e) override;
-    void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
-    void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
+    void updateState() noexcept override;
+    void enabledChanged() noexcept override;
+    bool acceptsPress(const CZPointerButtonEvent &event) noexcept override;
+    void clicked(const CZPointerButtonEvent &event) noexcept override;
     /// @cond INTERNAL
-    void updateColors() noexcept;
     std::vector<std::string> m_items;
     size_t m_selected { None };
     CZAdaptiveColor m_labelColor;
-    bool m_enabled { true }, m_hover { false }, m_pressed { false }, m_menuOpen { false };
-    UInt64 m_menuClosedMs { 0 }; // When the menu was closed (see pointerButtonEvent())
+    bool m_menuOpen { false };
+    UInt64 m_menuClosedMs { 0 }; // When the menu was closed (see acceptsPress())
     /// @endcond
 };
 

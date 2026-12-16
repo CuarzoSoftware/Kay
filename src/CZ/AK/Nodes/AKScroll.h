@@ -45,6 +45,20 @@ public:
     /** @brief Sets the vertical offset proportionally to the content height (input clamped to [0, 100]). */
     void setOffsetYPercent(SkScalar y) noexcept;
 
+    /**
+     * @brief Scrolls just enough to show @p rect, in content coordinates (from its top-left
+     *        corner, scrolled or not), with at least @p marginX and @p marginY around it.
+     *
+     * If it doesn't fit, its top-left corner is shown. Nothing changes if it's already in view.
+     */
+    void reveal(const SkRect &rect, SkScalar marginX = 0.f, SkScalar marginY = 0.f) noexcept;
+
+    /**
+     * @brief Scrolls just enough to show @p node, one of the content's (e.g. the row just
+     *        selected), with @p marginY above and below. It must be laid out already.
+     */
+    void reveal(const AKNode &node, SkScalar marginY = 0.f) noexcept;
+
     /** @brief The bottom-edge scroll bar. */
     AKScrollBar &horizontalBar() noexcept
     {
@@ -75,6 +89,16 @@ public:
      */
     bool contentHidden(CZEdge edge) const noexcept;
 
+    /**
+     * @brief Whether the arrow keys scroll the content, whatever node has the keyboard focus.
+     *        True by default.
+     *
+     * Turn it off if the window uses them for something else, e.g. to move the selection of a list
+     * or a text field's caret.
+     */
+    void setKeyboardScrolling(bool enabled) noexcept { m_keyboardScrolling = enabled; }
+    bool keyboardScrolling() const noexcept { return m_keyboardScrolling; }
+
 protected:
     void calculateContentBounds() noexcept;
     void applyConstraints() noexcept;
@@ -88,7 +112,7 @@ protected:
     /** @brief Re-clamps the offset and updates the bars when the node is resized. */
     void layoutEvent(const CZLayoutEvent &e) override;
 
-    /** @brief Scrolls by 128 logical pixels on arrow key presses delivered to the scene. */
+    /** @brief Scrolls by 128 logical pixels on arrow key presses delivered to the scene (see setKeyboardScrolling()). */
     bool eventFilter(const CZEvent &event, CZObject &target) noexcept override;
 
     // reveal: shows the bars (the user scrolled), see AKScrollBar::setPosPercent()
@@ -98,6 +122,7 @@ protected:
     void moveYPrivate(SkScalar dy) noexcept;
     void notifyOffset() noexcept; // Emits onOffsetChanged if the offset changed
     SkPoint m_notifiedOffset { 0.f, 0.f };
+    bool m_keyboardScrolling { true };
 
     AKContainer m_slot;
     SkIRect m_contentBounds { 0, 0, 0, 0 };

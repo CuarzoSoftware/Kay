@@ -11,8 +11,7 @@ AKSidebarSection::AKSidebarSection(AKSidebarList &list, const std::string &title
 {
     layout().setFlexShrink(0.f);
 
-    const SkRegion empty;
-    titleText.setInputRegion(&empty);
+    titleText.setPassive();
     titleText.setFontSize(TitleFontSize);
     titleText.setFontStyle(SkFontStyle(SkFontStyle::kBold_Weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
     titleText.setTextColor(AKTheme::TertiaryLabel);

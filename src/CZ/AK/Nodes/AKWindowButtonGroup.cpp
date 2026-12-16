@@ -19,10 +19,8 @@ AKWindowButtonGroup::AKWindowButtonGroup(AKNode *parent) noexcept :
     layout().setHeight(AKTheme::WindowButtonSize.height());
 
     // The group takes the input (the gaps between the buttons too): see buttonAtPointer()
-    const SkRegion empty;
-
     for (AKWindowButton *b : { &closeButton, &minimizeButton, &maximizeButton })
-        b->setInputRegion(&empty);
+        b->setPassive();
 
     updateButtons();
 }

@@ -13,8 +13,7 @@ AKInfoRow::AKInfoRow(const std::string &labelText, const std::string &valueText,
     layout().setPadding(YGEdgeVertical, 1.5f);
 
     // The label ends where the value starts
-    const SkRegion empty;
-    labelColumn.setInputRegion(&empty);
+    labelColumn.setPassive();
     labelColumn.layout().setJustifyContent(YGJustifyFlexEnd);
     labelColumn.layout().setFlexShrink(0.f);
     labelColumn.layout().setWidth(m_labelWidth);

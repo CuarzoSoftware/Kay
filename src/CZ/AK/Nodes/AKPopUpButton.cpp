@@ -1,19 +1,14 @@
 #include <CZ/AK/Nodes/AKPopUpButton.h>
 #include <CZ/AK/AKTheme.h>
-#include <CZ/Core/Events/CZPointerButtonEvent.h>
-#include <CZ/Core/Events/CZPointerEnterEvent.h>
-#include <CZ/Core/Events/CZPointerLeaveEvent.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 #include <CZ/Core/CZTime.h>
-#include <linux/input-event-codes.h>
 
 using namespace CZ;
 
-// A press this soon after the menu closed is the one that closed it (see pointerButtonEvent())
+// A press this soon after the menu closed is the one that closed it (see acceptsPress())
 static constexpr UInt64 MenuDismissGraceMs { 150 };
 
 AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *parent) noexcept :
-    AKRoundSolidColor(0, CZBorderRadius::Make(5), parent),
+    AKPressable(CZBorderRadius::Make(5), parent),
     m_labelColor(AKTheme::Label)
 {
     layout().setFlexDirection(YGFlexDirectionRow);
@@ -23,15 +18,13 @@ AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *pare
     layout().setPadding(YGEdgeRight, 3.f);
     layout().setGap(YGGutterColumn, 2.f);
     layout().setFlexShrink(0.f);
-    setCursor(CZCursorShape::Default);
 
-    const SkRegion empty;
-    label.setInputRegion(&empty);
     label.setFontSize(FontSize);
-    chevron.setInputRegion(&empty);
+    chevron.setPassive();
+    chevron.setColor(AKTheme::SecondaryLabel);
+    label.setTextColor(m_labelColor);
 
     setItems(items);
-    updateColors();
 }
 
 void AKPopUpButton::setItems(const std::vector<std::string> &items, size_t selected) noexcept
@@ -68,21 +61,13 @@ void AKPopUpButton::setMenuOpen(bool open) noexcept
         m_menuClosedMs = CZTime::Ms();
 
     m_menuOpen = open;
-    updateColors();
-}
-
-void AKPopUpButton::setEnabled(bool enabled) noexcept
-{
-    m_enabled = enabled;
-    m_hover = m_pressed = false;
-    setOpacity(enabled ? 1.f : 0.4f);
-    updateColors();
+    updateState();
 }
 
 void AKPopUpButton::setLabelColor(CZAdaptiveColor color) noexcept
 {
     m_labelColor = color;
-    updateColors();
+    label.setTextColor(color);
 }
 
 void AKPopUpButton::openMenu(const CZPointerButtonEvent &event) noexcept
@@ -90,70 +75,31 @@ void AKPopUpButton::openMenu(const CZPointerButtonEvent &event) noexcept
     onMenuRequested.notify(event);
 }
 
-void AKPopUpButton::pointerEnterEvent(const CZPointerEnterEvent &e)
+void AKPopUpButton::enabledChanged() noexcept
 {
-    AKRoundSolidColor::pointerEnterEvent(e);
-    m_hover = m_enabled;
-    updateColors();
+    setOpacity(enabled() ? 1.f : 0.4f);
 }
 
-void AKPopUpButton::pointerLeaveEvent(const CZPointerLeaveEvent &e)
+bool AKPopUpButton::acceptsPress(const CZPointerButtonEvent &) noexcept
 {
-    AKRoundSolidColor::pointerLeaveEvent(e);
-    m_hover = m_pressed = false;
-    updateColors();
-}
-
-void AKPopUpButton::pointerButtonEvent(const CZPointerButtonEvent &e)
-{
-    AKRoundSolidColor::pointerButtonEvent(e);
-
-    if (!m_enabled || e.button != BTN_LEFT)
-        return;
-
-    // Opened when clicked (released over it): opened on press, the release would land outside the
-    // menu and dismiss it right away
     /* Pressed while its menu is open: the press closes the menu (the popup is dismissed by the
      * compositor, often just before the press reaches us). Not opened again on release: the
      * menu would blink. */
-    if (e.pressed)
-    {
-        if (m_menuOpen || CZTime::Ms() - m_menuClosedMs < MenuDismissGraceMs)
-        {
-            m_pressed = false;
-            return;
-        }
-
-        m_pressed = true;
-    }
-    else if (m_pressed)
-    {
-        // Straight from pressed to open (see setMenuOpen()): no frame with the hover fill between
-        m_pressed = false;
-        openMenu(e);
-        updateColors();
-        return;
-    }
-
-    updateColors();
+    return !m_menuOpen && CZTime::Ms() - m_menuClosedMs >= MenuDismissGraceMs;
 }
 
-void AKPopUpButton::colorSchemeEvent(const CZColorSchemeEvent &e)
+void AKPopUpButton::clicked(const CZPointerButtonEvent &event) noexcept
 {
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
+    // Opened when clicked (released over it): opened on press, the release would land outside the
+    // menu and dismiss it right away
+    AKPressable::clicked(event);
+    openMenu(event);
 }
 
-void AKPopUpButton::updateColors() noexcept
+void AKPopUpButton::updateState() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
-    label.setTextColor(m_labelColor);
-    chevron.setColor(AKTheme::SecondaryLabel.resolve(scheme));
+    AKPressable::updateState();
 
-    if (m_pressed || m_menuOpen)
-        setBackgroundColor(AKTheme::ControlPressedFill.resolve(scheme));
-    else if (m_hover)
-        setBackgroundColor(AKTheme::ControlHoverFill.resolve(scheme));
-    else
-        setBackgroundColor(SK_ColorTRANSPARENT);
+    if (m_menuOpen)
+        setBackgroundColor(AKTheme::ControlPressedFill);
 }

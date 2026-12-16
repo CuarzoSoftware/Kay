@@ -56,7 +56,6 @@ protected:
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
     void pointerMoveEvent(const CZPointerMoveEvent &e) override;
     void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
     /// @cond INTERNAL
     struct Segment
     {

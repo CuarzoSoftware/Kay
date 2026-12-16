@@ -18,6 +18,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace CZ
@@ -332,13 +333,38 @@ public:
     /**
      * @brief Sets the color scheme (light/dark) for this node and its descendants.
      *
-     * The scheme propagates to children until a child sets its own.
-     * Passing CZColorScheme::Unknown is the same as passing Light.
+     * Passing CZColorScheme::Unknown is the same as passing Light. Nodes with a pinned scheme (see
+     * pinColorScheme()) and their descendants keep theirs. Each node updated is also notified
+     * through colorSchemeEvent().
      *
-     * Nodes adopt their parent's scheme when added to it (with their subtree, also notified through
-     * colorSchemeEvent()).
+     * Nodes adopt their parent's scheme when added to it, and the one sent to their whole scene
+     * (e.g. when the system's appearance changes). To keep one regardless, see pinColorScheme().
      */
     void setColorScheme(CZColorScheme scheme) noexcept;
+
+    /**
+     * @brief Keeps the node and its descendants in @p scheme, whatever their parent's or the
+     *        system's is (e.g. a dark panel in a light window).
+     *
+     * @param scheme The scheme to keep, or `std::nullopt` to follow the parent's again.
+     */
+    void pinColorScheme(std::optional<CZColorScheme> scheme) noexcept;
+
+    /** @brief Whether the node keeps its own color scheme (see pinColorScheme()). */
+    bool colorSchemePinned() const noexcept { return m_colorSchemePinned; }
+
+    /**
+     * @brief Sets an opacity in [0, 1] for the node, its descendants and their background effects,
+     *        e.g. to fade a whole panel. Default is 1.
+     *
+     * It multiplies each one's own AKRenderable::opacity(), which doesn't change, and the one of
+     * the trees it's in. Every node is blended on its own, so overlapping ones show through each
+     * other while faded. The content of an AKSubScene is faded as a single image instead.
+     */
+    void setTreeOpacity(SkScalar opacity) noexcept;
+
+    /** @brief The opacity set with setTreeOpacity(). */
+    SkScalar treeOpacity() const noexcept { return m_treeOpacity; }
 
     /**
      * @brief The current color scheme (never Unknown).
@@ -420,6 +446,13 @@ public:
     const SkRegion *inputRegion() const noexcept { return m_inputRegion.get(); }
 
     /**
+     * @brief Lets pointer events through to whatever is behind the node, e.g. a button's icon.
+     *
+     * Sets an empty inputRegion(). Its children aren't affected. Undo it with setInputRegion(nullptr).
+     */
+    void setPassive() noexcept { m_inputRegion = std::make_unique<SkRegion>(); }
+
+    /**
      * @brief Whether the node intersected the viewport during the last AKScene::render().
      */
     bool insideLastTarget() const noexcept { return m_flags.has(InsideLastTarget); }
@@ -471,6 +504,15 @@ public:
      *       overlay nodes.
      */
     bool isPointerOver() const noexcept;
+
+    /** @brief The pointer's position relative to the node's top-left corner, in points. */
+    SkPoint pointerPos() const noexcept;
+
+    /**
+     * @brief Keeps the pointer events coming to this node while dragging, wherever the pointer
+     *        goes (false: releases it, if it has it). See AKScene::setPointerGrab().
+     */
+    void grabPointer(bool grab) noexcept;
 
     /**
      * @brief Checks whether this node currently has pointer focus.
@@ -783,7 +825,10 @@ private:
     void forgetTargetsState() noexcept;
     void updateSubScene() noexcept;
     void setParentPrivate(AKNode *parent, bool handleChanges, bool ignoreSlot) noexcept;
-    void adoptColorScheme(CZColorScheme scheme) noexcept;
+    void applyColorScheme(CZColorScheme scheme) noexcept;     // This node only
+    void propagateColorScheme(CZColorScheme scheme) noexcept; // This node and the not pinned ones below
+    void adoptColorScheme(CZColorScheme scheme) noexcept;     // The same, unless it's pinned
+    void updateInheritedOpacity() noexcept;
     void addFlagsAndPropagate(UInt32 flags) noexcept;
     void removeFlagsAndPropagate(UInt32 flags) noexcept;
     void setFlagsAndPropagateToParents(UInt32 flags, bool set) noexcept;
@@ -797,6 +842,11 @@ private:
     CZBitset<Cap> m_caps;
     CZBitset<Flags> m_flags {};
     CZColorScheme m_colorScheme { CZColorScheme::Light };
+    bool m_colorSchemePinned { false };
+
+    // See setTreeOpacity()
+    SkScalar m_treeOpacity { 1.f };
+    SkScalar m_inheritedOpacity { 1.f }; // Multiplied by the ancestors' ones
 
     // Set by the parent AKScene or AKSubScene during AKScene::render() (just to prevent frequent m_targets lookups)
     CZWeak<TargetData> tData;

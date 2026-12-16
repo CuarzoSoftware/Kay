@@ -266,19 +266,6 @@ public:
     /// Label font size of AKButton. Defaults to 13.
     static inline SkScalar  AKButtonFontSize                        { 13.f };
 
-    /* AKTextField */
-
-    /// Opacity of a disabled AKTextField. Defaults to 0.3.
-    static inline SkScalar  TextFieldDisabledOpacity                { 0.3f };
-    /// Content padding of AKTextField (left, top, right, bottom). Defaults to (16, 2, 16, 2).
-    static inline SkRect    TextFieldPadding                        { 16.f, 2.f, 16.f, 2.f };
-    /// Source rect of the stretchable center cell within textFieldRoundHThreePatchImage().
-    static inline SkRect    TextFieldRoundHThreePatchCenterSrcRect  { SkRect::MakeXYWH(8.f, 0.f, 1.f, 24.f) };
-    /// Source rect of a side cell within textFieldRoundHThreePatchImage().
-    static inline SkRect    TextFieldRoundHThreePatchSideSrcRect    { SkRect::MakeWH(8.f, 24.f) };
-    /** @brief Baked horizontal 3-patch for the rounded AKTextField background (cached per scale). */
-    virtual std::shared_ptr<RImage>  textFieldRoundHThreePatchImage          (Int32 scale) noexcept;
-
     /* AKTextCaret */
 
     /// Source rect of the stretchable center cell within textCaretVThreePatchImage().
@@ -367,8 +354,7 @@ protected:
     std::unordered_map<Int32,std::shared_ptr<RImage>> m_buttonPlainHThreePatchImage;
     std::unordered_map<Int32,std::shared_ptr<RImage>> m_buttonTintedHThreePatchImage;
 
-    /* AKTextField */
-    std::unordered_map<Int32,std::shared_ptr<RImage>> m_textFieldRoundHThreePatchImage;
+    /* AKTextCaret */
     std::unordered_map<Int32,std::shared_ptr<RImage>> m_textCaretVThreePatchImage;
 
     /* AKEdgeShadow */

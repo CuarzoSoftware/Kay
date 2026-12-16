@@ -59,7 +59,6 @@ protected:
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
     void pointerEnterEvent(const CZPointerEnterEvent &e) override;
     void pointerMoveEvent(const CZPointerMoveEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
     /// @cond INTERNAL
     void updateColors() noexcept;
     void updateVisibility() noexcept;

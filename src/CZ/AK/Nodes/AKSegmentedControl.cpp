@@ -4,7 +4,6 @@
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
 #include <CZ/Core/Events/CZPointerLeaveEvent.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 #include <linux/input-event-codes.h>
 
 using namespace CZ;
@@ -13,9 +12,8 @@ AKSegmentedControl::Segment::Segment(const std::string &text, bool isIcon, AKNod
     bg(0, CZBorderRadius::Make(5), parent),
     label(isIcon ? std::string() : text, &bg)
 {
-    const SkRegion empty;
-    bg.setInputRegion(&empty);
-    label.setInputRegion(&empty);
+    bg.setPassive();
+    label.setPassive();
     bg.layout().setFlex(1.f);
     bg.layout().setFlexBasis(0.f);
     bg.layout().setJustifyContent(YGJustifyCenter);
@@ -27,7 +25,7 @@ AKSegmentedControl::Segment::Segment(const std::string &text, bool isIcon, AKNod
     {
         label.setVisible(false);
         icon = std::make_unique<AKFontIcon>(text, IconSize, &bg);
-        icon->setInputRegion(&empty);
+        icon->setPassive();
     }
 }
 
@@ -146,22 +144,15 @@ void AKSegmentedControl::pointerLeaveEvent(const CZPointerLeaveEvent &e)
     updateColors();
 }
 
-void AKSegmentedControl::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void AKSegmentedControl::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
     static const CZAdaptiveColor Track    { 0x14000000, 0x1AFFFFFF };
     static const CZAdaptiveColor Selected { 0xFFFFFFFF, 0x4DFFFFFF };
     static const CZAdaptiveColor Border   { 0x1F000000, 0x14FFFFFF };
     const CZAdaptiveColor &Hover   { AKTheme::ControlHoverFill };
     const CZAdaptiveColor &Pressed { AKTheme::ControlPressedFill };
 
-    setBackgroundColor(Track.resolve(scheme));
+    setBackgroundColor(Track);
 
     for (size_t i = 0; i < m_segments.size(); i++)
     {
@@ -169,17 +160,17 @@ void AKSegmentedControl::updateColors() noexcept
         s.label.setTextColor(AKTheme::Label);
 
         if (s.icon)
-            s.icon->setColor(AKTheme::Label.resolve(scheme));
+            s.icon->setColor(AKTheme::Label);
 
         if (i == m_selected)
         {
-            s.bg.setBackgroundColor(Selected.resolve(scheme));
-            s.bg.setStrokeColor(Border.resolve(scheme));
+            s.bg.setBackgroundColor(Selected);
+            s.bg.setStrokeColor(Border);
             s.bg.setStrokeWidth(1);
         }
         else
         {
-            s.bg.setBackgroundColor(i == m_pressed ? Pressed.resolve(scheme) : i == m_hover ? Hover.resolve(scheme) : SK_ColorTRANSPARENT);
+            s.bg.setBackgroundColor(i == m_pressed ? Pressed : i == m_hover ? Hover : SK_ColorTRANSPARENT);
             s.bg.setStrokeWidth(0);
         }
     }

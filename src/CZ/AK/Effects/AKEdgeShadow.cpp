@@ -12,8 +12,7 @@ AKEdgeShadow::AKEdgeShadow(CZEdge edge, AKNode *parent) noexcept :
         [this](CZAnimation *a){ setLevel(m_fadeFrom + (m_fadeTo - m_fadeFrom) * SkScalar(a->value())); },
         [this](CZAnimation *){ setLevel(m_fadeTo); setVisible(m_fadeTo > 0.f); })
 {
-    const SkRegion empty;
-    setInputRegion(&empty);
+    setPassive();
     layout().setPositionType(YGPositionTypeAbsolute);
     setEdge(edge);
     enableReplaceImageColor(true);

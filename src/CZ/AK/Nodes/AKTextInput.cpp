@@ -1,7 +1,6 @@
 #include <CZ/AK/Nodes/AKTextInput.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
-#include <CZ/Core/Events/CZColorSchemeEvent.h>
 #include <linux/input-event-codes.h>
 
 using namespace CZ;
@@ -32,8 +31,7 @@ AKTextInput::AKTextInput(const std::string &placeholderText, AKNode *parent) noe
     editor.layout().setMinWidth(0.f);
     editor.setFocusArea(this); // Presses on the box (its padding, the toggle) keep the focus
 
-    const SkRegion empty;
-    placeholder.setInputRegion(&empty);
+    placeholder.setPassive();
     placeholder.setFontSize(FontSize);
     placeholder.layout().setPositionType(YGPositionTypeAbsolute);
     placeholder.layout().setPosition(YGEdgeLeft, PaddingX);
@@ -102,19 +100,12 @@ void AKTextInput::pointerButtonEvent(const CZPointerButtonEvent &e)
     }
 }
 
-void AKTextInput::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void AKTextInput::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
     const bool focused { editor.editing() };
     const bool box { focused || !m_plain };
-    setBackgroundColor(box ? AKTheme::TextBackground.resolve(scheme) : SK_ColorTRANSPARENT);
-    setStrokeColor(focused ? AKTheme::KeyboardFocusIndicator.resolve(scheme) : box ? AKTheme::OpaqueSeparator.resolve(scheme) : SK_ColorTRANSPARENT);
+    setBackgroundColor(box ? AKTheme::TextBackground : SK_ColorTRANSPARENT);
+    setStrokeColor(focused ? AKTheme::KeyboardFocusIndicator : box ? AKTheme::OpaqueSeparator : SK_ColorTRANSPARENT);
     setStrokeWidth(focused ? 2 : 1);
     editor.setTextColor(AKTheme::Text);
     editor.setSelectionColor(AKTheme::SelectedTextBackground);
