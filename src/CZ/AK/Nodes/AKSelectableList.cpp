@@ -1,10 +1,8 @@
 #include <CZ/AK/Nodes/AKSelectableList.h>
 #include <CZ/AK/AKApp.h>
-#include <CZ/Core/CZCore.h>
 #include <CZ/Core/CZKeymap.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
-#include <linux/input-event-codes.h>
 
 using namespace CZ;
 
@@ -118,15 +116,13 @@ void AKSelectableList::pointerButtonEvent(const CZPointerButtonEvent &e)
         return;
     }
 
-    auto keymap { CZCore::Get()->keymap() };
-
-    if (keymap && keymap->ctrl())
+    if (CZKeymap::CtrlHeld())
     {
         m_selection.toggle(id);
         return;
     }
 
-    if (keymap && keymap->shift())
+    if (CZKeymap::ShiftHeld())
     {
         m_selection.extendTo(id);
         return;

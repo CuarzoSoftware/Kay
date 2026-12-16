@@ -6,7 +6,6 @@
 #include <CZ/AK/AKEmoji.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/Core/CZMouseSettings.h>
-#include <CZ/Core/CZCore.h>
 #include <CZ/Core/CZKeymap.h>
 #include <CZ/Core/CZTime.h>
 #include <CZ/Core/CZWeak.h>
@@ -57,12 +56,6 @@ static bool IsWordByte(char c) noexcept
 {
     const auto b { static_cast<unsigned char>(c) };
     return b >= 0x80 || std::isalnum(b) || b == '_';
-}
-
-static bool KeyHeld(UInt32 a, UInt32 b) noexcept
-{
-    auto keymap { CZCore::Get()->keymap() };
-    return keymap && (keymap->pressedKeys().contains(a) || keymap->pressedKeys().contains(b));
 }
 
 AKCoreTextEditor::AKCoreTextEditor(const std::string &text, AKNode *parent) noexcept :
@@ -1591,7 +1584,7 @@ void AKCoreTextEditor::keyboardLeaveEvent(const CZKeyboardLeaveEvent &event)
 // Of rich text only. Returns whether it was one.
 bool AKCoreTextEditor::richKey(const CZKeyboardKeyEvent &e, bool ctrl) noexcept
 {
-    if (ctrl && !KeyHeld(KEY_LEFTSHIFT, KEY_RIGHTSHIFT))
+    if (ctrl && !CZKeymap::ShiftHeld())
         switch (e.code)
         {
         case KEY_B: toggleStyle(&AKCharStyle::bold); return true;
@@ -1649,8 +1642,8 @@ void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
     if (keyFilter && keyFilter(e))
         return;
 
-    const bool ctrl { KeyHeld(KEY_LEFTCTRL, KEY_RIGHTCTRL) };
-    const bool shift { KeyHeld(KEY_LEFTSHIFT, KEY_RIGHTSHIFT) };
+    const bool ctrl { CZKeymap::CtrlHeld() };
+    const bool shift { CZKeymap::ShiftHeld() };
     const bool vertical { e.symbol == XKB_KEY_Up || e.symbol == XKB_KEY_Down };
 
     if (!vertical)
@@ -1792,7 +1785,7 @@ void AKCoreTextEditor::pointerButtonEvent(const CZPointerButtonEvent &e)
     switch (m_clickCount)
     {
     case 1:
-        if (KeyHeld(KEY_LEFTSHIFT, KEY_RIGHTSHIFT))
+        if (CZKeymap::ShiftHeld())
             setSelection(m_anchor, pos);
         else if (const size_t picture { m_rich ? pictureAt(local) : SIZE_MAX }; picture != SIZE_MAX)
             setSelection(picture, nextPos(picture));

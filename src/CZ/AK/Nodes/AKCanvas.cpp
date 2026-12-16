@@ -2,11 +2,9 @@
 #include <CZ/AK/AKApp.h>
 #include <CZ/AK/AKScene.h>
 #include <CZ/AK/Events/AKBakeEvent.h>
-#include <CZ/Core/CZCore.h>
 #include <CZ/Core/CZKeymap.h>
 #include <CZ/Ream/RPass.h>
 #include <CZ/Ream/RSurface.h>
-#include <linux/input-event-codes.h>
 #include <cmath>
 
 using namespace CZ;
@@ -77,13 +75,6 @@ void AKCanvas::setOpaque(const SkRect &rect, SkScalar radius) noexcept
         m_opaque.op(SkIRect::MakeLTRB(in.left(), in.top() + r, in.right(), in.bottom() - r), SkRegion::kUnion_Op);
 }
 
-static bool Pressed(UInt32 a, UInt32 b) noexcept
-{
-    auto core { CZCore::Get() };
-    auto keymap { core ? core->keymap() : nullptr };
-    return keymap && (keymap->pressedKeys().contains(a) || keymap->pressedKeys().contains(b));
-}
-
-bool AKCanvas::Ctrl() noexcept { return Pressed(KEY_LEFTCTRL, KEY_RIGHTCTRL); }
-bool AKCanvas::Shift() noexcept { return Pressed(KEY_LEFTSHIFT, KEY_RIGHTSHIFT); }
-bool AKCanvas::Alt() noexcept { return Pressed(KEY_LEFTALT, KEY_RIGHTALT); }
+bool AKCanvas::Ctrl() noexcept { return CZKeymap::CtrlHeld(); }
+bool AKCanvas::Shift() noexcept { return CZKeymap::ShiftHeld(); }
+bool AKCanvas::Alt() noexcept { return CZKeymap::AltHeld(); }
