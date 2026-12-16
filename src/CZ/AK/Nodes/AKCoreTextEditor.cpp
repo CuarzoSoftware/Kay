@@ -32,6 +32,12 @@ static constexpr UInt32 BlinkMs { 530 };
 static constexpr SkScalar MultiClickDistance { 4.f };
 static constexpr size_t UndoLimit { 100 };
 static constexpr UInt32 AutoScrollMs { 16 };
+
+// Rich text
+static constexpr SkScalar IndentStep { 26.f };
+static constexpr SkScalar QuoteStep { 12.f };
+static constexpr SkScalar MarkerWidth { 60.f };
+static constexpr SkScalar MarkerGap { 7.f };
 static const CZAdaptiveColor UnfocusedSelection { 0x40808080, 0x50808080 };
 
 static bool IsContinuationByte(char c) noexcept { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
@@ -110,7 +116,13 @@ bool AKCoreTextEditor::setText(const std::string &text) noexcept
     if (m_text == text)
         return false;
 
+    AKRichText plain;
+    plain.text = text;
+    plain.normalize();
     m_text = text;
+    m_runs = std::move(plain.runs);
+    m_lines = std::move(plain.lines);
+    m_typing.reset();
     m_anchor = m_caret = m_text.size();
     m_undo.clear();
     m_redo.clear();
@@ -120,6 +132,266 @@ bool AKCoreTextEditor::setText(const std::string &text) noexcept
     onTextChanged.notify();
     onSelectionChanged.notify();
     return true;
+}
+
+/* ----------------------------------------- Rich text ----------------------------------------- */
+
+void AKCoreTextEditor::setRich(bool rich) noexcept
+{
+    if (m_rich == rich)
+        return;
+
+    m_rich = rich;
+    AKRichText plain;
+    plain.text = m_text;
+    plain.normalize();
+    m_runs = std::move(plain.runs);
+    m_lines = std::move(plain.lines);
+    m_typing.reset();
+    m_undo.clear();
+    m_redo.clear();
+    relayout();
+}
+
+void AKCoreTextEditor::setRichText(AKRichText text) noexcept
+{
+    if (!m_rich)
+    {
+        setText(text.text);
+        return;
+    }
+
+    text.normalize();
+    m_text = std::move(text.text);
+    m_runs = std::move(text.runs);
+    m_lines = std::move(text.lines);
+    m_typing.reset();
+    m_anchor = m_caret = m_text.size();
+    m_undo.clear();
+    m_redo.clear();
+    m_lastEditTyping = false;
+    edited();
+}
+
+AKRichText AKCoreTextEditor::richText(size_t from, size_t to) const noexcept
+{
+    from = snap(from);
+    to = snap(std::max(from, to));
+    AKRichText out;
+    out.text = m_text.substr(from, to - from);
+
+    if (m_rich)
+    {
+        size_t at { 0 };
+
+        for (const auto &run : m_runs)
+        {
+            const size_t a { std::max(at, from) }, b { std::min(at + run.length, to) };
+
+            if (a < b)
+                out.runs.push_back({ b - a, run.style });
+
+            at += run.length;
+        }
+
+        out.lines.assign(m_lines.begin() + long(lineAt(from)), m_lines.begin() + long(lineAt(to)) + 1);
+    }
+
+    out.normalize();
+    return out;
+}
+
+void AKCoreTextEditor::insertRichText(AKRichText text) noexcept
+{
+    if (!m_rich)
+        return insert(text.text);
+
+    text.normalize();
+    replace(selectionStart(), selectionEnd(), text.text, false, &text);
+}
+
+void AKCoreTextEditor::insertPicture(std::shared_ptr<const AKTextPicture> picture) noexcept
+{
+    if (!m_rich || !picture || !picture->image)
+        return;
+
+    AKRichText text;
+    text.lines = { currentLineStyle() };
+    AKCharStyle style { typingStyle(selectionStart()) };
+    style.picture = std::move(picture);
+    text.add(AKRichText::Object, style);
+    insertRichText(std::move(text));
+}
+
+size_t AKCoreTextEditor::lineAt(size_t pos) const noexcept
+{
+    return size_t(std::count(m_text.begin(), m_text.begin() + long(std::min(pos, m_text.size())), '\n'));
+}
+
+// The run that starts at pos, splitting the one it was in
+size_t AKCoreTextEditor::splitRun(size_t pos) noexcept
+{
+    size_t at { 0 };
+
+    for (size_t i = 0; i < m_runs.size(); i++)
+    {
+        if (at == pos)
+            return i;
+
+        if (pos < at + m_runs[i].length)
+        {
+            AKRichText::Run rest { at + m_runs[i].length - pos, m_runs[i].style };
+            m_runs[i].length = pos - at;
+            m_runs.insert(m_runs.begin() + long(i) + 1, std::move(rest));
+            return i + 1;
+        }
+
+        at += m_runs[i].length;
+    }
+
+    return m_runs.size();
+}
+
+void AKCoreTextEditor::mergeRuns() noexcept
+{
+    std::vector<AKRichText::Run> merged;
+
+    for (auto &run : m_runs)
+        if (run.length > 0)
+        {
+            if (!merged.empty() && merged.back().style == run.style)
+                merged.back().length += run.length;
+            else
+                merged.push_back(std::move(run));
+        }
+
+    m_runs = std::move(merged);
+}
+
+AKCharStyle AKCoreTextEditor::styleAt(size_t pos) const noexcept
+{
+    size_t at { 0 };
+
+    for (const auto &run : m_runs)
+        if (pos < (at += run.length))
+            return run.style;
+
+    return m_runs.empty() ? AKCharStyle() : m_runs.back().style;
+}
+
+// Of text typed at pos: as what's before it, or after it at the start of a line
+AKCharStyle AKCoreTextEditor::typingStyle(size_t pos) const noexcept
+{
+    if (m_typing)
+        return *m_typing;
+
+    if (m_text.empty())
+        return {};
+
+    const bool start { pos == 0 || m_text[pos - 1] == '\n' }, end { pos >= m_text.size() || m_text[pos] == '\n' };
+    AKCharStyle style { styleAt(start && !end ? pos : pos > 0 ? pos - 1 : 0) };
+
+    // Links don't grow when something is typed next to them
+    if (!style.link.empty() && (start || end || styleAt(pos).link != style.link))
+    {
+        style.link.clear();
+    }
+
+    style.picture.reset();
+    return style;
+}
+
+AKCharStyle AKCoreTextEditor::currentStyle() const noexcept
+{
+    return hasSelection() ? styleAt(selectionStart()) : typingStyle(m_caret);
+}
+
+AKLineStyle AKCoreTextEditor::currentLineStyle() const noexcept
+{
+    const size_t line { lineAt(selectionStart()) };
+    return line < m_lines.size() ? m_lines[line] : AKLineStyle();
+}
+
+bool AKCoreTextEditor::hasStyle(bool AKCharStyle::*which) const noexcept
+{
+    if (!hasSelection())
+        return typingStyle(m_caret).*which;
+
+    size_t at { 0 };
+
+    for (const auto &run : m_runs)
+    {
+        if (at < selectionEnd() && at + run.length > selectionStart() && !(run.style.*which))
+            return false;
+
+        at += run.length;
+    }
+
+    return m_rich;
+}
+
+void AKCoreTextEditor::toggleStyle(bool AKCharStyle::*which) noexcept
+{
+    applyStyle([which, on { !hasStyle(which) }](AKCharStyle &style){ style.*which = on; });
+}
+
+void AKCoreTextEditor::applyStyle(const std::function<void(AKCharStyle &)> &change) noexcept
+{
+    if (!m_rich)
+        return;
+
+    if (!hasSelection())
+    {
+        AKCharStyle style { typingStyle(m_caret) };
+        change(style);
+        m_typing = std::move(style);
+        relayout(true); // An empty line is as high as what will be in it
+        restartBlink();
+        onSelectionChanged.notify();
+        return;
+    }
+
+    pushUndo();
+    const size_t first { splitRun(selectionStart()) }, last { splitRun(selectionEnd()) };
+
+    for (size_t i = first; i < last; i++)
+        change(m_runs[i].style);
+
+    mergeRuns();
+    edited();
+}
+
+void AKCoreTextEditor::applyLineStyle(const std::function<void(AKLineStyle &)> &change) noexcept
+{
+    if (!m_rich)
+        return;
+
+    pushUndo();
+    const size_t first { lineAt(selectionStart()) };
+    size_t last { lineAt(selectionEnd()) };
+
+    // Selected up to the start of a line: not that one
+    if (last > first && m_text[selectionEnd() - 1] == '\n')
+        last--;
+
+    for (size_t i = first; i <= last && i < m_lines.size(); i++)
+    {
+        change(m_lines[i]);
+        m_lines[i].indent = std::min(m_lines[i].indent, AKLineStyle::MaxLevel);
+        m_lines[i].quote = std::min(m_lines[i].quote, AKLineStyle::MaxLevel);
+    }
+
+    edited();
+}
+
+// The text or its styles changed
+void AKCoreTextEditor::edited() noexcept
+{
+    updateMaps();
+    relayout(true);
+    restartBlink();
+    onTextChanged.notify();
+    onSelectionChanged.notify();
 }
 
 /* ------------------------------------------- Style ------------------------------------------- */
@@ -164,8 +436,7 @@ void AKCoreTextEditor::setSelectionColor(CZAdaptiveColor color) noexcept
         return;
 
     m_selectionColor = color;
-    addChange(CHSelection);
-    addDamage(AK_IRECT_INF);
+    repaint(CHSelection);
 }
 
 void AKCoreTextEditor::setTextAlign(TextAlign align) noexcept
@@ -236,8 +507,14 @@ void AKCoreTextEditor::setSelection(size_t anchor, size_t caret) noexcept
 
     m_anchor = anchor;
     m_caret = caret;
-    addChange(CHSelection);
-    addDamage(AK_IRECT_INF);
+
+    if (m_typing)
+    {
+        m_typing.reset();
+        relayout(true);
+    }
+
+    repaint(CHSelection);
     updateCaret();
     restartBlink();
     onSelectionChanged.notify();
@@ -314,22 +591,43 @@ void AKCoreTextEditor::paste() noexcept
     });
 }
 
+AKCoreTextEditor::UndoState AKCoreTextEditor::undoState() const noexcept
+{
+    return { m_text, m_anchor, m_caret, m_runs, m_lines };
+}
+
+void AKCoreTextEditor::pushUndo() noexcept
+{
+    m_undo.push_back(undoState());
+
+    if (m_undo.size() > UndoLimit)
+        m_undo.erase(m_undo.begin());
+
+    m_redo.clear();
+    m_lastEditTyping = false;
+}
+
+void AKCoreTextEditor::restore(UndoState &&state) noexcept
+{
+    m_lastEditTyping = false;
+    m_text = std::move(state.text);
+    m_runs = std::move(state.runs);
+    m_lines = std::move(state.lines);
+    m_anchor = state.anchor;
+    m_caret = state.caret;
+    m_typing.reset();
+    edited();
+}
+
 bool AKCoreTextEditor::undo() noexcept
 {
     if (m_undo.empty())
         return false;
 
-    m_redo.push_back({ m_text, m_anchor, m_caret });
-    const UndoState state { std::move(m_undo.back()) };
+    m_redo.push_back(undoState());
+    UndoState state { std::move(m_undo.back()) };
     m_undo.pop_back();
-    m_lastEditTyping = false;
-    m_text = state.text;
-    m_anchor = state.anchor;
-    m_caret = state.caret;
-    updateMaps();
-    relayout();
-    onTextChanged.notify();
-    onSelectionChanged.notify();
+    restore(std::move(state));
     return true;
 }
 
@@ -338,21 +636,14 @@ bool AKCoreTextEditor::redo() noexcept
     if (m_redo.empty())
         return false;
 
-    m_undo.push_back({ m_text, m_anchor, m_caret });
-    const UndoState state { std::move(m_redo.back()) };
+    m_undo.push_back(undoState());
+    UndoState state { std::move(m_redo.back()) };
     m_redo.pop_back();
-    m_lastEditTyping = false;
-    m_text = state.text;
-    m_anchor = state.anchor;
-    m_caret = state.caret;
-    updateMaps();
-    relayout();
-    onTextChanged.notify();
-    onSelectionChanged.notify();
+    restore(std::move(state));
     return true;
 }
 
-void AKCoreTextEditor::replace(size_t from, size_t to, const std::string &with, bool typing) noexcept
+void AKCoreTextEditor::replace(size_t from, size_t to, const std::string &with, bool typing, const AKRichText *styled) noexcept
 {
     from = snap(from);
     to = snap(std::max(from, to));
@@ -361,23 +652,59 @@ void AKCoreTextEditor::replace(size_t from, size_t to, const std::string &with, 
         return;
 
     if (!(typing && m_lastEditTyping))
-    {
-        m_undo.push_back({ m_text, m_anchor, m_caret });
-
-        if (m_undo.size() > UndoLimit)
-            m_undo.erase(m_undo.begin());
-    }
+        pushUndo();
 
     m_redo.clear();
     m_lastEditTyping = typing;
+
+    if (m_rich)
+    {
+        // Replaced text keeps the style it had, also if it's typed later
+        AKCharStyle style { m_typing || from == to ? typingStyle(from) : styleAt(from) };
+        style.picture.reset();
+
+        if (from != to)
+            style.link.clear();
+
+        const size_t firstLine { lineAt(from) }, lastLine { lineAt(to) };
+        const bool lineStart { from == 0 || m_text[from - 1] == '\n' };
+        const bool empty { lineStart && (from == m_text.size() || m_text[from] == '\n') };
+        AKLineStyle line { m_lines[firstLine] };
+
+        // Whole lines removed: what's left is as it was
+        if (with.empty() && lineStart && lastLine > firstLine)
+            line = m_lines[lastLine];
+
+        const size_t breaks { size_t(std::count(with.begin(), with.end(), '\n')) };
+        std::vector<AKLineStyle> lines(breaks + 1, line);
+
+        if (styled)
+            for (size_t i = empty || (lineStart && breaks > 0) ? 0 : 1; i < lines.size() && i < styled->lines.size(); i++)
+                lines[i] = styled->lines[i];
+
+        m_lines.erase(m_lines.begin() + long(firstLine), m_lines.begin() + long(lastLine) + 1);
+        m_lines.insert(m_lines.begin() + long(firstLine), lines.begin(), lines.end());
+
+        const size_t first { splitRun(from) }, last { splitRun(to) };
+        m_runs.erase(m_runs.begin() + long(first), m_runs.begin() + long(last));
+
+        if (styled)
+            m_runs.insert(m_runs.begin() + long(first), styled->runs.begin(), styled->runs.end());
+        else if (!with.empty())
+            m_runs.insert(m_runs.begin() + long(first), { with.size(), style });
+
+        mergeRuns();
+
+        if (with.empty())
+            m_typing = std::move(style);
+        else
+            m_typing.reset();
+    }
+
     m_text.replace(from, to - from, with);
     m_anchor = m_caret = from + with.size();
     m_preferredX = -1.f;
-    updateMaps();
-    relayout();
-    restartBlink();
-    onTextChanged.notify();
-    onSelectionChanged.notify();
+    edited();
 }
 
 void AKCoreTextEditor::moveCaret(size_t pos, bool extend) noexcept
@@ -396,41 +723,83 @@ void AKCoreTextEditor::eraseTo(size_t pos) noexcept
 
 /* ----------------------------------------- Geometry ----------------------------------------- */
 
-size_t AKCoreTextEditor::positionAt(SkPoint pos) const noexcept
+const AKCoreTextEditor::Block &AKCoreTextEditor::blockAt(size_t pos) const noexcept
 {
-    if (!m_paragraph || m_text.empty())
-        return 0;
-
-    const auto glyph { m_paragraph->getGlyphPositionAtCoordinate(pos.x(), pos.y()) };
-    return toU8(size_t(std::max(0, glyph.position)));
+    // The last one that starts at or before it
+    const auto it { std::upper_bound(m_blocks.begin(), m_blocks.end(), pos, [](size_t pos, const Block &b){ return pos < b.start; }) };
+    return it == m_blocks.begin() ? *it : *std::prev(it);
 }
 
-SkScalar AKCoreTextEditor::alignedX() const noexcept
+size_t AKCoreTextEditor::positionAt(SkPoint pos) const noexcept
 {
-    switch (m_align)
+    if (m_blocks.empty() || m_text.empty())
+        return 0;
+
+    const auto it { std::upper_bound(m_blocks.begin(), m_blocks.end(), pos.y(), [](SkScalar y, const Block &b){ return y < b.y; }) };
+    const Block &block { it == m_blocks.begin() ? *it : *std::prev(it) };
+
+    if (block.start == block.end)
+        return block.start;
+
+    const auto glyph { block.paragraph->getGlyphPositionAtCoordinate(pos.x() - block.x, pos.y() - block.y) };
+    return std::min(block.end, toU8(toU16(block.start) + size_t(std::max(0, glyph.position))));
+}
+
+// Where the picture under pos is in the text, SIZE_MAX if there's none
+size_t AKCoreTextEditor::pictureAt(SkPoint pos) const noexcept
+{
+    size_t at { 0 };
+
+    for (const auto &run : m_runs)
+    {
+        if (run.style.picture)
+        {
+            const Block &block { blockAt(at) };
+            const auto rects { block.paragraph->getRectsForRange(toU16(at) - toU16(block.start), toU16(at) - toU16(block.start) + 1, RectHeightStyle::kTight, RectWidthStyle::kTight) };
+
+            if (!rects.empty() && rects.front().rect.makeOffset(block.x, block.y).contains(pos.x(), pos.y()))
+                return at;
+        }
+
+        at += run.length;
+    }
+
+    return SIZE_MAX;
+}
+
+SkScalar AKCoreTextEditor::alignedX(const Block &block) const noexcept
+{
+    const SkScalar width { SkScalar(m_size.width()) };
+    TextAlign align { m_align };
+
+    if (m_rich && block.line.align != AKLineStyle::Align::Left)
+        align = block.line.align == AKLineStyle::Align::Center ? TextAlign::kCenter : block.line.align == AKLineStyle::Align::Right ? TextAlign::kRight : TextAlign::kLeft;
+
+    switch (align)
     {
     case TextAlign::kCenter:
-        return m_size.width() / 2.f;
+        return (block.x + width) / 2.f;
     case TextAlign::kRight:
     case TextAlign::kEnd:
-        return std::max(0.f, m_size.width() - 1.f);
+        return std::max(0.f, width - 1.f);
     default:
-        return 0.f;
+        return block.x;
     }
 }
 
 SkRect AKCoreTextEditor::caretRect(size_t pos) const noexcept
 {
+    if (m_blocks.empty())
+        return SkRect::MakeXYWH(0.f, 0.f, 1.f, m_style.getFontSize() * 1.2f);
+
     pos = snap(pos);
-    const SkScalar lineHeight { m_paragraph && m_text.empty() ? m_paragraph->getHeight() : m_style.getFontSize() * 1.2f };
+    const Block &block { blockAt(pos) };
+    const size_t start16 { toU16(block.start) };
 
-    if (!m_paragraph)
-        return SkRect::MakeXYWH(alignedX(), 0.f, 1.f, lineHeight);
-
-    const auto charBox = [this](size_t a, size_t b) -> std::optional<SkRect> {
-        const auto boxes { m_paragraph->getRectsForRange(toU16(a), toU16(b), RectHeightStyle::kMax, RectWidthStyle::kTight) };
+    const auto charBox = [&](size_t a, size_t b) -> std::optional<SkRect> {
+        const auto boxes { block.paragraph->getRectsForRange(unsigned(toU16(a) - start16), unsigned(toU16(b) - start16), RectHeightStyle::kMax, RectWidthStyle::kTight) };
         if (boxes.empty()) return std::nullopt;
-        return boxes.front().rect;
+        return boxes.front().rect.makeOffset(block.x, block.y);
     };
 
     // Before the character at pos, or after the one before it
@@ -438,14 +807,19 @@ SkRect AKCoreTextEditor::caretRect(size_t pos) const noexcept
         if (const auto r { charBox(pos, nextPos(pos)) })
             return SkRect::MakeLTRB(r->left(), r->top(), r->left() + 1.f, r->bottom());
 
-    if (pos > 0 && m_text[pos - 1] != '\n')
+    if (pos > block.start && m_text[pos - 1] != '\n')
         if (const auto r { charBox(prevPos(pos), pos) })
             return SkRect::MakeLTRB(r->right(), r->top(), r->right() + 1.f, r->bottom());
 
     // An empty line (empty text, or after a line break)
+    const SkRect whole { SkRect::MakeXYWH(alignedX(block), block.y, 1.f, block.paragraph->getHeight()) };
+
+    if (block.start == block.end)
+        return whole;
+
     std::vector<LineMetrics> lines;
-    m_paragraph->getLineMetrics(lines);
-    const size_t u16 { toU16(pos) };
+    block.paragraph->getLineMetrics(lines);
+    const size_t u16 { toU16(pos) - start16 };
     const LineMetrics *line { nullptr };
 
     for (const auto &l : lines)
@@ -456,22 +830,26 @@ SkRect AKCoreTextEditor::caretRect(size_t pos) const noexcept
         line = &lines.back();
 
     if (!line)
-        return SkRect::MakeXYWH(alignedX(), 0.f, 1.f, lineHeight);
+        return whole;
 
-    return SkRect::MakeXYWH(alignedX(), line->fBaseline - line->fAscent, 1.f, line->fHeight);
+    return SkRect::MakeXYWH(alignedX(block), block.y + line->fBaseline - line->fAscent, 1.f, line->fHeight);
 }
 
 SkRect AKCoreTextEditor::textBounds() const noexcept
 {
-    if (!m_paragraph || m_text.empty())
+    if (m_blocks.empty() || m_text.empty())
         return caretRect(0);
 
     SkRect bounds { SkRect::MakeEmpty() };
-    std::vector<LineMetrics> lines;
-    m_paragraph->getLineMetrics(lines);
 
-    for (const auto &l : lines)
-        bounds.join(SkRect::MakeXYWH(l.fLeft, l.fBaseline - l.fAscent, std::max(1.0, l.fWidth), l.fHeight));
+    for (const Block &block : m_blocks)
+    {
+        std::vector<LineMetrics> lines;
+        block.paragraph->getLineMetrics(lines);
+
+        for (const auto &l : lines)
+            bounds.join(SkRect::MakeXYWH(block.x + l.fLeft, block.y + l.fBaseline - l.fAscent, std::max(1.0, l.fWidth), l.fHeight));
+    }
 
     return bounds;
 }
@@ -577,15 +955,21 @@ void AKCoreTextEditor::wordAt(size_t pos, size_t &start, size_t &end) const noex
 {
     start = end = pos;
 
-    if (!m_paragraph || m_text.empty())
+    if (m_blocks.empty() || m_text.empty())
         return;
 
     // Skia's word boundaries (ICU), mapped back to UTF-8
     // At the end: the last word
     const size_t at { pos >= m_text.size() ? prevPos(m_text.size()) : pos };
-    const auto range { m_paragraph->getWordBoundary(unsigned(toU16(at))) };
-    start = toU8(range.start);
-    end = toU8(range.end);
+    const Block &block { blockAt(at) };
+
+    if (block.start == block.end)
+        return;
+
+    const size_t start16 { toU16(block.start) };
+    const auto range { block.paragraph->getWordBoundary(unsigned(toU16(std::min(at, prevPos(block.end))) - start16)) };
+    start = toU8(start16 + range.start);
+    end = std::min(block.end, toU8(start16 + range.end));
 
     if (start > end)
         std::swap(start, end);
@@ -623,19 +1007,67 @@ SkPoint AKCoreTextEditor::localPointer() const noexcept
 
 /* ------------------------------------------ Layout ------------------------------------------ */
 
-void AKCoreTextEditor::relayout() noexcept
+SkColor AKCoreTextEditor::quoteColor(UInt8 level) const noexcept
 {
-    ParagraphStyle paragraphStyle;
-    paragraphStyle.setTextAlign(m_align);
-    paragraphStyle.setTextDirection(TextDirection::kLtr);
+    const CZAdaptiveColor colors[] { AKTheme::SystemIndigo, AKTheme::SystemGreen, AKTheme::SystemRed };
+    return colors[(std::max<UInt8>(level, 1) - 1) % std::size(colors)].resolve(colorScheme());
+}
 
+TextStyle AKCoreTextEditor::resolvedStyle(const AKCharStyle &own, const AKLineStyle &line) const noexcept
+{
     TextStyle style { m_style };
-    const SkColor color { m_textColor.resolve(colorScheme()) };
+    SkColor color { m_textColor.resolve(colorScheme()) };
+
+    if (own.color != SK_ColorTRANSPARENT)
+        color = own.color;
+    else if (!own.link.empty())
+        color = AKTheme::SystemBlue.resolve(colorScheme());
+    else if (line.quote > 0)
+        color = quoteColor(line.quote);
+
+    if (own.bold || own.italic)
+        style.setFontStyle({ own.bold ? std::max<int>(SkFontStyle::kBold_Weight, m_style.getFontStyle().weight()) : m_style.getFontStyle().weight(), m_style.getFontStyle().width(),
+                             own.italic ? SkFontStyle::kItalic_Slant : m_style.getFontStyle().slant() });
+
+    if (!own.family.empty())
+    {
+        std::vector<SkString> families;
+
+        for (size_t i = 0; i < own.family.size(); )
+        {
+            const size_t end { std::min(own.family.find(',', i), own.family.size()) };
+            families.emplace_back(own.family.substr(i, end - i));
+            i = end + 1;
+        }
+
+        families.insert(families.end(), m_style.getFontFamilies().begin(), m_style.getFontFamilies().end());
+        style.setFontFamilies(std::move(families));
+    }
+
+    if (own.size > 0.f)
+        style.setFontSize(own.size);
+
+    if (own.underline || own.strikethrough || !own.link.empty())
+    {
+        style.setDecoration(TextDecoration((own.underline || !own.link.empty() ? TextDecoration::kUnderline : 0) | (own.strikethrough ? TextDecoration::kLineThrough : 0)));
+        style.setDecorationMode(TextDecorationMode::kThrough);
+        style.setDecorationColor(color);
+    }
+
     SkPaint paint;
     paint.setColor(color);
     paint.setAntiAlias(true);
     style.setColor(color);
     style.setForegroundPaint(paint);
+    return style;
+}
+
+void AKCoreTextEditor::layoutPlain() noexcept
+{
+    ParagraphStyle paragraphStyle;
+    paragraphStyle.setTextAlign(m_align);
+    paragraphStyle.setTextDirection(TextDirection::kLtr);
+    const TextStyle style { resolvedStyle({}, {}) };
     paragraphStyle.setTextStyle(style);
 
     // Long text is ellipsized only while not being edited
@@ -658,23 +1090,206 @@ void AKCoreTextEditor::relayout() noexcept
     else
         AKAddText(*builder, style, m_text);
 
-    m_paragraph = builder->Build();
-
+    m_blocks.clear();
+    Block &block { m_blocks.emplace_back() };
+    block.end = m_text.size();
+    block.paragraph = builder->Build();
     SkScalar width { m_wrapWidth };
 
     if (width <= 0.f)
     {
         // As wide as the longest line, plus room for the caret at its end
-        m_paragraph->layout(1e6f);
-        width = std::ceil(m_paragraph->getMaxIntrinsicWidth()) + 1.f;
+        block.paragraph->layout(1e6f);
+        width = std::ceil(block.paragraph->getMaxIntrinsicWidth()) + 1.f;
     }
 
-    m_paragraph->layout(width);
-    m_size = SkISize::Make(Int32(std::ceil(width)), Int32(std::ceil(m_paragraph->getHeight())));
+    block.paragraph->layout(width);
+    m_size = SkISize::Make(Int32(std::ceil(width)), Int32(std::ceil(block.paragraph->getHeight())));
+}
+
+void AKCoreTextEditor::buildBlock(Block &block) const noexcept
+{
+    ParagraphStyle paragraphStyle;
+    static constexpr TextAlign aligns[] { TextAlign::kLeft, TextAlign::kCenter, TextAlign::kRight, TextAlign::kJustify };
+    paragraphStyle.setTextAlign(block.line.align == AKLineStyle::Align::Left ? m_align : aligns[size_t(block.line.align)]);
+    paragraphStyle.setTextDirection(TextDirection::kLtr);
+    const TextStyle first { resolvedStyle(block.runs.empty() ? AKCharStyle() : block.runs.front().style, block.line) };
+    paragraphStyle.setTextStyle(first);
+
+    const bool list { block.line.list != AKLineStyle::List::None };
+    const SkScalar width { block.width > 0.f ? std::max(20.f, block.width - block.x) : 1e6f };
+    auto builder { ParagraphBuilder::make(paragraphStyle, AKApp::Get()->fontCollection()) };
+    block.pictures.clear();
+    size_t at { 0 };
+
+    for (const auto &run : block.runs)
+    {
+        const std::string_view text { std::string_view(block.text).substr(at, run.length) };
+        at += run.length;
+        const TextStyle style { resolvedStyle(run.style, block.line) };
+
+        if (!run.style.picture)
+        {
+            AKAddText(*builder, style, text);
+            continue;
+        }
+
+        // As many as characters (the same one may be several times)
+        SkSize size { run.style.picture->size };
+
+        if (size.width() > width - 1.f)
+            size = { width - 1.f, size.height() * (width - 1.f) / size.width() };
+
+        for (size_t i = 0; i + 3 <= text.size(); i += 3)
+        {
+            builder->pushStyle(style);
+            builder->addPlaceholder({ size.width(), size.height(), PlaceholderAlignment::kBaseline, TextBaseline::kAlphabetic, size.height() });
+            builder->pop();
+            block.pictures.push_back(run.style.picture);
+        }
+    }
+
+    block.paragraph = builder->Build();
+    block.paragraph->layout(width);
+    block.marker.reset();
+
+    if (list)
+    {
+        static constexpr const char *bullets[] { "•", "◦", "▪" };
+        AKCharStyle own { block.runs.empty() ? AKCharStyle() : block.runs.front().style };
+        own.underline = own.strikethrough = false;
+        own.link.clear();
+        ParagraphStyle markerStyle;
+        markerStyle.setTextAlign(TextAlign::kRight);
+        markerStyle.setTextStyle(resolvedStyle(own, block.line));
+        auto marker { ParagraphBuilder::make(markerStyle, AKApp::Get()->fontCollection()) };
+        AKAddText(*marker, markerStyle.getTextStyle(), block.line.list == AKLineStyle::List::Bullets ? bullets[block.line.indent % 3] : std::to_string(block.number) + ".");
+        block.marker = marker->Build();
+        block.marker->layout(MarkerWidth);
+    }
+}
+
+void AKCoreTextEditor::layoutRich(bool reuse) noexcept
+{
+    std::vector<Block> before { std::move(m_blocks) };
+    m_blocks.clear();
+    const auto same { [](const Block &a, const Block &b){
+        return a.paragraph && a.width == b.width && a.number == b.number && a.line == b.line && a.text == b.text && a.runs == b.runs; } };
+    const auto place { [&](SkScalar wrap){
+        size_t numbers[AKLineStyle::MaxLevel + 1] {}, run { 0 }, inRun { 0 }, start { 0 };
+        m_blocks.reserve(m_lines.size());
+
+        for (size_t i = 0; i < m_lines.size(); i++)
+        {
+            Block block;
+            block.start = start;
+            block.end = std::min(m_text.find('\n', start), m_text.size());
+            block.text = m_text.substr(block.start, block.end - block.start);
+            block.line = m_lines[i];
+            block.width = wrap;
+            block.x = SkScalar(block.line.quote) * QuoteStep + SkScalar(block.line.indent + (block.line.list != AKLineStyle::List::None)) * IndentStep;
+
+            for (size_t left = block.text.size(); left > 0 && run < m_runs.size(); )
+            {
+                const size_t n { std::min(left, m_runs[run].length - inRun) };
+                block.runs.push_back({ n, m_runs[run].style });
+                left -= n;
+                inRun += n;
+
+                if (inRun == m_runs[run].length)
+                {
+                    run++;
+                    inRun = 0;
+                }
+            }
+
+            // Empty: as high as what would be typed in it
+            if (block.text.empty())
+            {
+                AKCharStyle style { i > 0 || !m_text.empty() ? styleAt(block.start < m_text.size() ? block.start : block.start - (block.start > 0)) : AKCharStyle() };
+
+                if (m_typing && lineAt(m_caret) == i)
+                    style = *m_typing;
+
+                style.picture.reset();
+                style.link.clear();
+                block.runs.push_back({ 0, std::move(style) });
+            }
+
+            // The line break
+            if (run < m_runs.size() && ++inRun == m_runs[run].length)
+            {
+                run++;
+                inRun = 0;
+            }
+
+            // A list goes on over the ones inside it
+            const size_t level { std::min(block.line.indent, AKLineStyle::MaxLevel) };
+            std::fill(std::begin(numbers) + level + (block.line.list == AKLineStyle::List::Numbers), std::end(numbers), 0);
+
+            if (block.line.list == AKLineStyle::List::Numbers)
+                block.number = ++numbers[level];
+
+            start = block.end + 1;
+            m_blocks.push_back(std::move(block));
+        }
+
+        // Only what changed is laid out again: the lines before and after it are as they were
+        const size_t count { m_blocks.size() };
+
+        for (size_t i = 0; i < count; i++)
+        {
+            Block &block { m_blocks[i] };
+            const auto take { [&](size_t from){
+                if (!reuse || from >= before.size() || !same(before[from], block))
+                    return false;
+
+                block.paragraph = std::move(before[from].paragraph);
+                block.marker = std::move(before[from].marker);
+                block.pictures = std::move(before[from].pictures);
+                return true;
+            } };
+
+            if (!take(i) && !(before.size() + i >= count && take(before.size() + i - count)))
+                buildBlock(block);
+        }
+    } };
+
+    SkScalar width { m_wrapWidth };
+    place(width);
+
+    if (width <= 0.f)
+    {
+        for (const Block &block : m_blocks)
+            width = std::max(width, block.x + std::ceil(block.paragraph->getMaxIntrinsicWidth()) + 1.f);
+
+        for (Block &block : m_blocks)
+            block.paragraph->layout(width - block.x);
+    }
+
+    SkScalar y { 0.f };
+
+    for (Block &block : m_blocks)
+    {
+        block.y = y;
+        y += block.paragraph->getHeight();
+    }
+
+    m_size = SkISize::Make(Int32(std::ceil(width)), Int32(std::ceil(y)));
+}
+
+// reuse: only the text or its styles changed (not the editor's: font, colors...)
+void AKCoreTextEditor::relayout(bool reuse) noexcept
+{
+    if (m_rich && !m_password)
+        layoutRich(reuse);
+    else
+        layoutPlain();
+
     layout().setWidth(m_size.width());
     layout().setHeight(m_size.height());
-    addChange(CHText);
-    addDamage(AK_IRECT_INF);
+    updateTiles();
+    repaint(CHText);
     updateCaret();
 }
 
@@ -715,8 +1330,7 @@ void AKCoreTextEditor::setScrollX(SkScalar x) noexcept
         return;
 
     m_scrollX = x;
-    addChange(CHText);
-    addDamage(AK_IRECT_INF);
+    repaint(CHText);
 }
 
 void AKCoreTextEditor::scrollToCaret() noexcept
@@ -769,6 +1383,76 @@ void AKCoreTextEditor::restartBlink() noexcept
         m_blink.stop();
 }
 
+static constexpr Int32 TileHeight { 512 };
+
+class AKCoreTextEditor::Tile final : public AKBakeable
+{
+public:
+    Tile(AKCoreTextEditor &editor, Int32 index) noexcept : AKBakeable(&editor), m_editor(editor), m_top(index * TileHeight)
+    {
+        const SkRegion empty;
+        setInputRegion(&empty);
+        insertBefore(&editor.m_caretNode);
+        layout().setPositionType(YGPositionTypeAbsolute);
+        layout().setPosition(YGEdgeTop, SkScalar(m_top));
+        layout().setPosition(YGEdgeHorizontal, 0.f);
+    }
+
+protected:
+    void bakeEvent(const AKBakeEvent &e) override
+    {
+        if (e.damage.isEmpty() && !e.changes.testAnyOf(CHText, CHSelection))
+            return;
+
+        const SkISize size { worldRect().size() };
+        auto pass { e.surface->beginPass(RPassCap_SkCanvas) };
+        auto *c { pass->getCanvas() };
+        c->save();
+        c->clipIRect(SkIRect::MakeSize(size));
+        c->clear(SK_ColorTRANSPARENT);
+        c->translate(-m_editor.m_scrollX, -SkScalar(m_top));
+        m_editor.paint(*c, SkScalar(m_top), SkScalar(m_top + size.height()));
+        c->restore();
+        e.damage.op(SkIRect::MakeSize(size), SkRegion::kUnion_Op);
+    }
+
+private:
+    AKCoreTextEditor &m_editor;
+    Int32 m_top;
+};
+
+SkISize AKCoreTextEditor::bakeSize() const noexcept
+{
+    return m_tiles.empty() ? AKBakeable::bakeSize() : SkISize::Make(1, 1);
+}
+
+void AKCoreTextEditor::updateTiles() noexcept
+{
+    const size_t count { m_size.height() > 2 * TileHeight ? size_t((m_size.height() + TileHeight - 1) / TileHeight) : 0 };
+
+    if (m_tiles.size() > count)
+        m_tiles.resize(count);
+
+    while (m_tiles.size() < count)
+        m_tiles.push_back(std::make_unique<Tile>(*this, Int32(m_tiles.size())));
+
+    for (size_t i = 0; i < count; i++)
+        m_tiles[i]->layout().setHeight(SkScalar(std::min(TileHeight, m_size.height() - Int32(i) * TileHeight)));
+}
+
+void AKCoreTextEditor::repaint(Changes change) noexcept
+{
+    addChange(change);
+    addDamage(AK_IRECT_INF);
+
+    for (const auto &tile : m_tiles)
+    {
+        auto &t { static_cast<Tile&>(*tile) };
+        t.addChange(change);
+        t.addDamage(AK_IRECT_INF);
+    }
+}
+
 void AKCoreTextEditor::bakeEvent(const AKBakeEvent &e)
 {
     if (e.damage.isEmpty() && !e.changes.testAnyOf(CHText, CHSelection))
@@ -778,25 +1462,76 @@ void AKCoreTextEditor::bakeEvent(const AKBakeEvent &e)
     auto *c { pass->getCanvas() };
 
     c->save();
-    c->clipIRect(SkIRect::MakeSize(worldRect().size()));
+    c->clipIRect(SkIRect::MakeSize(bakeSize()));
     c->clear(SK_ColorTRANSPARENT);
     c->translate(-m_scrollX, 0.f);
 
-    // Selection highlight behind the text
-    if (selectable() && hasSelection() && m_paragraph)
-    {
-        SkPaint paint;
-        paint.setAntiAlias(true);
-        paint.setColor((hasKeyboardFocus() ? m_selectionColor : UnfocusedSelection).resolve(colorScheme()));
-
-        for (const auto &box : m_paragraph->getRectsForRange(toU16(selectionStart()), toU16(selectionEnd()), RectHeightStyle::kMax, RectWidthStyle::kTight))
-            c->drawRect(box.rect, paint);
-    }
-
-    if (m_paragraph)
-        m_paragraph->paint(c, 0.f, 0.f);
+    if (m_tiles.empty())
+        paint(*c, 0.f, SkScalar(worldRect().height()));
 
     c->restore();
+}
+
+// What's from top to bottom, at least
+void AKCoreTextEditor::paint(SkCanvas &c, SkScalar top, SkScalar bottom) const noexcept
+{
+    const bool selected { selectable() && hasSelection() };
+    SkPaint highlight;
+    highlight.setAntiAlias(true);
+    highlight.setColor((hasKeyboardFocus() ? m_selectionColor : UnfocusedSelection).resolve(colorScheme()));
+
+    for (const Block &block : m_blocks)
+    {
+        // Some letters go out of their line
+        static constexpr SkScalar Out { 64.f };
+
+        if (block.y + block.paragraph->getHeight() < top - Out || block.y > bottom + Out)
+            continue;
+
+        const size_t start16 { toU16(block.start) };
+        const size_t from { std::max(block.start, selectionStart()) }, to { std::min(block.end, selectionEnd()) };
+
+        // Selection highlight behind the text
+        if (selected && from < to)
+            for (const auto &box : block.paragraph->getRectsForRange(unsigned(toU16(from) - start16), unsigned(toU16(to) - start16), RectHeightStyle::kMax, RectWidthStyle::kTight))
+                c.drawRect(box.rect.makeOffset(block.x, block.y), highlight);
+
+        // A bar for each quote level
+        for (UInt8 level = 1; m_rich && level <= block.line.quote; level++)
+        {
+            SkPaint bar;
+            bar.setColor(quoteColor(level));
+            c.drawRect(SkRect::MakeXYWH(SkScalar(level - 1) * QuoteStep, block.y, 2.f, block.paragraph->getHeight()), bar);
+        }
+
+        // On the same baseline
+        if (block.marker)
+            block.marker->paint(&c, block.x - MarkerWidth - MarkerGap, block.y + block.paragraph->getAlphabeticBaseline() - block.marker->getAlphabeticBaseline());
+
+        block.paragraph->paint(&c, block.x, block.y);
+
+        if (block.pictures.empty())
+            continue;
+
+        const auto places { block.paragraph->getRectsForPlaceholders() };
+        size_t at { block.start }, n { 0 };
+
+        for (const auto &run : block.runs)
+        {
+            for (size_t i = 0; run.style.picture && i + 3 <= run.length && n < places.size(); i += 3, n++)
+            {
+                const SkRect rect { places[n].rect.makeOffset(block.x, block.y) };
+                SkPaint paint;
+                paint.setAntiAlias(true);
+                c.drawImageRect(run.style.picture->image, rect, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), &paint);
+
+                if (selected && at + i >= selectionStart() && at + i < selectionEnd())
+                    c.drawRect(rect, highlight);
+            }
+
+            at += run.length;
+        }
+    }
 }
 
 void AKCoreTextEditor::layoutEvent(const CZLayoutEvent &event)
@@ -815,10 +1550,14 @@ bool AKCoreTextEditor::eventFilter(const CZEvent &event, CZObject &target) noexc
 
     // A press outside (see setFocusArea()), or on another surface, drops the focus
     if (hasKeyboardFocus() && &target == app.get() && event.type() == CZEvent::Type::PointerButton &&
-        static_cast<const CZPointerButtonEvent&>(event).pressed && scene() &&
-        (app->pointer().focus() != scene() || !scene()->pointerFocus() ||
-         (scene()->pointerFocus() != focusArea() && !scene()->pointerFocus()->isSubchildOf(focusArea()))))
-        setKeyboardFocus(false);
+        static_cast<const CZPointerButtonEvent&>(event).pressed && scene())
+    {
+        const AKNode *at { app->pointer().focus() == scene() ? scene()->pointerFocus() : nullptr };
+        const auto in { [at](AKNode *area){ return at && area && (at == area || at->isSubchildOf(area)); } };
+
+        if (!in(focusArea()) && std::none_of(m_otherAreas.begin(), m_otherAreas.end(), [&in](const CZWeak<AKNode> &area){ return in(area.get()); }))
+            setKeyboardFocus(false);
+    }
 
     return false;
 }
@@ -829,7 +1568,7 @@ void AKCoreTextEditor::keyboardEnterEvent(const CZKeyboardEnterEvent &event)
 
     // The full text while editing (see setMaxLines()), and the selection in its focused color
     relayout();
-    addChange(CHSelection);
+    repaint(CHSelection);
     restartBlink();
 }
 
@@ -847,8 +1586,57 @@ void AKCoreTextEditor::keyboardLeaveEvent(const CZKeyboardLeaveEvent &event)
         setCaret(m_caret);
 
     relayout();
-    addChange(CHSelection);
+    repaint(CHSelection);
     onEditingFinished.notify();
+}
+
+// Of rich text only. Returns whether it was one.
+bool AKCoreTextEditor::richKey(const CZKeyboardKeyEvent &e, bool ctrl) noexcept
+{
+    if (ctrl && !KeyHeld(KEY_LEFTSHIFT, KEY_RIGHTSHIFT))
+        switch (e.code)
+        {
+        case KEY_B: toggleStyle(&AKCharStyle::bold); return true;
+        case KEY_I: toggleStyle(&AKCharStyle::italic); return true;
+        case KEY_U: toggleStyle(&AKCharStyle::underline); return true;
+        default: break;
+        }
+
+    if (ctrl || hasSelection())
+        return false;
+
+    const AKLineStyle line { currentLineStyle() };
+    const bool start { m_caret == 0 || m_text[m_caret - 1] == '\n' }, end { m_caret == m_text.size() || m_text[m_caret] == '\n' };
+
+    // Enter in an empty item ends its list (or goes back to the one it's in); in an empty quoted line, the quote
+    if ((e.symbol == XKB_KEY_Return || e.symbol == XKB_KEY_KP_Enter) && m_multiline && start && end && (line.list != AKLineStyle::List::None || line.quote > 0))
+    {
+        applyLineStyle([](AKLineStyle &l){
+            if (l.list == AKLineStyle::List::None)
+                l.quote--;
+            else if (l.indent > 0)
+                l.indent--;
+            else
+                l.list = AKLineStyle::List::None;
+        });
+        return true;
+    }
+
+    // Backspace at the start of an item or an indented line: it stops being so
+    if (e.symbol == XKB_KEY_BackSpace && start && (line.list != AKLineStyle::List::None || line.indent > 0 || (line.quote > 0 && m_caret == 0)))
+    {
+        applyLineStyle([](AKLineStyle &l){
+            if (l.list != AKLineStyle::List::None)
+                l.list = AKLineStyle::List::None;
+            else if (l.indent > 0)
+                l.indent--;
+            else
+                l.quote--;
+        });
+        return true;
+    }
+
+    return false;
 }
 
 void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
@@ -866,6 +1654,9 @@ void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
 
     if (!vertical)
         m_preferredX = -1.f;
+
+    if (m_rich && m_editable && richKey(e, ctrl))
+        return;
 
     // Shortcuts (by key code: independent of the keyboard layout)
     if (ctrl)
@@ -1002,6 +1793,8 @@ void AKCoreTextEditor::pointerButtonEvent(const CZPointerButtonEvent &e)
     case 1:
         if (KeyHeld(KEY_LEFTSHIFT, KEY_RIGHTSHIFT))
             setSelection(m_anchor, pos);
+        else if (const size_t picture { m_rich ? pictureAt(local) : SIZE_MAX }; picture != SIZE_MAX)
+            setSelection(picture, nextPos(picture));
         else
             setCaret(pos);
         m_dragStart = m_dragEnd = m_anchor;

@@ -91,6 +91,7 @@ namespace CZ
     class AKTextInput;
     class AKWiFiIcon;
     class AKActivityIndicator;
+    class AKColorSwatch; /* A color to choose */
     class AKPopUpButton;
     class AKCheckBox;
     class AKSegmentedControl;

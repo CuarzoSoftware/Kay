@@ -520,14 +520,14 @@ void AKScene::calculateNewDamage(AKNode *node)
                 surfaceChanged = bakeable->m_surfaceScale != node->scale();
                 bakeable->m_surfaceScale = node->scale();
                 surfaceChanged |= bakeable->m_surface->resize(
-                    bakeable->worldRect().size(),
+                    bakeable->bakeSize(),
                     node->scale(), true);
             }
             else
             {
                 surfaceChanged = true;
                 bakeable->m_surface = RSurface::Make(
-                    bakeable->worldRect().size(),
+                    bakeable->bakeSize(),
                     node->scale(), true);
             }
 

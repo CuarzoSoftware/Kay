@@ -3,6 +3,7 @@
 
 #include <CZ/AK/Nodes/AKBakeable.h>
 #include <CZ/AK/Nodes/AKSolidColor.h>
+#include <CZ/AK/AKRichText.h>
 #include <CZ/Core/CZAdaptive.h>
 #include <CZ/Core/CZTimer.h>
 #include <CZ/Core/CZSignal.h>
@@ -10,7 +11,9 @@
 #include <CZ/skia/modules/skparagraph/include/Paragraph.h>
 #include <CZ/skia/modules/skparagraph/include/ParagraphStyle.h>
 #include <CZ/skia/modules/skparagraph/include/TextStyle.h>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,6 +47,13 @@
  * text left), and dragging a selection past an edge keeps scrolling that way, faster the further
  * the pointer is. When editing ends it's shown from its start again. Wrapped text (setWrapWidth())
  * never scrolls.
+ *
+ * #### Rich text
+ * With setRich(), parts of the text can have their own style (bold, font, color...), and lines their
+ * own alignment, list, indentation and quote level. It may have pictures too. The user changes styles
+ * with Ctrl+B, Ctrl+I and Ctrl+U; the rest is for the app's controls: toggleStyle(), applyStyle() and
+ * applyLineStyle() work on the selection, or on what's typed next. They're told to update with
+ * onSelectionChanged (emitted when styles change as well), see currentStyle() and currentLineStyle().
  *
  * Copy & paste use AKApp::clipboard() (unavailable without one).
  *
@@ -110,6 +120,42 @@ public:
     void setMaxLines(size_t lines) noexcept;
     size_t maxLines() const noexcept { return m_maxLines; }
 
+    /* ----------------------------------- Rich text ----------------------------------- */
+
+    /** @brief Allows styles and pictures in the text, see Rich text. `false` by default. */
+    void setRich(bool rich) noexcept;
+    bool rich() const noexcept { return m_rich; }
+
+    /** @brief Replaces the text and its styles (rich() only). Like setText(), clears the undo history. */
+    void setRichText(AKRichText text) noexcept;
+
+    /** @brief The text from @p from to @p to with its styles. */
+    AKRichText richText(size_t from = 0, size_t to = SIZE_MAX) const noexcept;
+
+    /** @brief Replaces the selection with @p text, with its own styles (rich() only). Undoable. */
+    void insertRichText(AKRichText text) noexcept;
+
+    /** @brief Replaces the selection with a picture (rich() only). Undoable. */
+    void insertPicture(std::shared_ptr<const AKTextPicture> picture) noexcept;
+
+    /** @brief The style at the start of the selection, or what typed text will have. */
+    AKCharStyle currentStyle() const noexcept;
+
+    /** @brief Of the line the selection starts in. */
+    AKLineStyle currentLineStyle() const noexcept;
+
+    /** @brief Whether all the selection (or what's typed next) has it, e.g. `hasStyle(&AKCharStyle::bold)`. */
+    bool hasStyle(bool AKCharStyle::*which) const noexcept;
+
+    /** @brief Sets it in all the selection (or what's typed next), or removes it if all has it. */
+    void toggleStyle(bool AKCharStyle::*which) noexcept;
+
+    /** @brief Changes the style of the selection, or of what's typed next. Undoable. */
+    void applyStyle(const std::function<void(AKCharStyle &style)> &change) noexcept;
+
+    /** @brief Changes the selected lines (or the one with the caret). Undoable. */
+    void applyLineStyle(const std::function<void(AKLineStyle &style)> &change) noexcept;
+
     /* ----------------------------------- Behavior ----------------------------------- */
 
     /** @brief Whether the user can select (and copy) the text. `true` by default. */
@@ -123,6 +169,8 @@ public:
      * or its visibility toggle doesn't drop the focus for a moment.
      */
     void setFocusArea(AKNode *area) noexcept { m_focusArea.reset(area); }
+    /** @brief Another one, e.g. a bar with the controls of its styles. */
+    void addFocusArea(AKNode *area) noexcept { m_otherAreas.emplace_back(area); }
     AKNode *focusArea() const noexcept { return m_focusArea ? m_focusArea.get() : const_cast<AKCoreTextEditor*>(this); }
 
     /** @brief Whether the user can edit the text (implies selectable()). `false` by default. */
@@ -174,13 +222,13 @@ public:
     void insert(const std::string &text) noexcept;
 
     /** @brief Copies the selection to the clipboard. @p triggeringEvent: e.g. the key press. */
-    bool copy(const CZInputEvent &triggeringEvent) noexcept;
+    virtual bool copy(const CZInputEvent &triggeringEvent) noexcept;
 
     /** @brief Copies the selection and removes it (editable() only). */
     bool cut(const CZInputEvent &triggeringEvent) noexcept;
 
     /** @brief Inserts the clipboard's text (editable() only, asynchronous). */
-    void paste() noexcept;
+    virtual void paste() noexcept;
 
     bool undo() noexcept;
     bool redo() noexcept;
@@ -218,6 +266,7 @@ public:
 
 protected:
     void bakeEvent(const AKBakeEvent &event) override;
+    SkISize bakeSize() const noexcept override;
     void layoutEvent(const CZLayoutEvent &event) override;
     void keyboardEnterEvent(const CZKeyboardEnterEvent &event) override;
     void keyboardKeyEvent(const CZKeyboardKeyEvent &event) override;
@@ -231,9 +280,50 @@ private:
     {
         std::string text;
         size_t anchor, caret;
+        std::vector<AKRichText::Run> runs;
+        std::vector<AKLineStyle> lines;
     };
 
-    void relayout() noexcept;
+    // What's laid out on its own: each line if rich, otherwise the whole text
+    struct Block
+    {
+        size_t start { 0 }, end { 0 }; // Without its line break
+        std::string text;
+        std::vector<AKRichText::Run> runs;
+        AKLineStyle line;
+        size_t number { 0 };    // In its list
+        SkScalar width { 0.f }; // Laid out for
+        std::unique_ptr<skia::textlayout::Paragraph> paragraph, marker;
+        std::vector<std::shared_ptr<const AKTextPicture>> pictures;
+        SkScalar x { 0.f }, y { 0.f };
+    };
+
+    // A part of a text too long for a single texture
+    class Tile;
+
+    void paint(SkCanvas &canvas, SkScalar top, SkScalar bottom) const noexcept;
+    void repaint(Changes change) noexcept;
+    void updateTiles() noexcept;
+
+    UndoState undoState() const noexcept;
+    void restore(UndoState &&state) noexcept;
+    void pushUndo() noexcept;
+    void edited() noexcept;
+    skia::textlayout::TextStyle resolvedStyle(const AKCharStyle &style, const AKLineStyle &line) const noexcept;
+    SkColor quoteColor(UInt8 level) const noexcept;
+    void layoutPlain() noexcept;
+    void layoutRich(bool reuse) noexcept;
+    void buildBlock(Block &block) const noexcept;
+    const Block &blockAt(size_t pos) const noexcept;
+    size_t lineAt(size_t pos) const noexcept;
+    size_t splitRun(size_t pos) noexcept;
+    void mergeRuns() noexcept;
+    AKCharStyle styleAt(size_t pos) const noexcept;
+    AKCharStyle typingStyle(size_t pos) const noexcept;
+    bool richKey(const CZKeyboardKeyEvent &e, bool ctrl) noexcept;
+    size_t pictureAt(SkPoint pos) const noexcept;
+
+    void relayout(bool reuse = false) noexcept;
     void updateMaps() noexcept;
     void updateCaret() noexcept;
     SkScalar viewportWidth() const noexcept;
@@ -242,7 +332,7 @@ private:
     void dragTo(SkPoint pos) noexcept;
     void autoScroll() noexcept;
     void restartBlink() noexcept;
-    void replace(size_t from, size_t to, const std::string &with, bool typing) noexcept;
+    void replace(size_t from, size_t to, const std::string &with, bool typing, const AKRichText *styled = nullptr) noexcept;
     void moveCaret(size_t pos, bool extend) noexcept;
     void eraseTo(size_t pos) noexcept;
 
@@ -256,13 +346,19 @@ private:
     void wordAt(size_t pos, size_t &start, size_t &end) const noexcept;
     size_t lineEdge(size_t pos, bool end) const noexcept;
     size_t verticalPos(size_t pos, bool down) noexcept;
-    SkScalar alignedX() const noexcept;
+    SkScalar alignedX(const Block &block) const noexcept;
     SkPoint localPointer() const noexcept; // In text coordinates
 
     std::string m_text;
     std::vector<size_t> m_u8ToU16, m_u16ToU8;
-    std::unique_ptr<skia::textlayout::Paragraph> m_paragraph;
+    std::vector<Block> m_blocks; // At least one, once laid out
     skia::textlayout::TextStyle m_style;
+
+    bool m_rich { false };
+    std::vector<AKRichText::Run> m_runs;
+    std::vector<AKLineStyle> m_lines;
+    std::optional<AKCharStyle> m_typing; // What's typed next, if it was chosen
+
     CZAdaptiveColor m_textColor;
     CZAdaptiveColor m_selectionColor;
     skia::textlayout::TextAlign m_align { skia::textlayout::TextAlign::kLeft };
@@ -289,8 +385,10 @@ private:
     std::vector<UndoState> m_undo, m_redo;
     bool m_lastEditTyping { false };
     CZWeak<AKNode> m_focusArea;
+    std::vector<CZWeak<AKNode>> m_otherAreas;
 
     AKSolidColor m_caretNode;
+    std::vector<std::unique_ptr<AKNode>> m_tiles; // If it's long, see Tile
     CZTimer m_blink;
 };
 

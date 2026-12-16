@@ -73,6 +73,14 @@ protected:
     virtual void bakeEvent(const AKBakeEvent &event) = 0;
 
     /**
+     * @brief Size of its surface, in points: the node's by default.
+     *
+     * For nodes that draw in their children instead when they're too large for a texture (see
+     * AKCoreTextEditor): something small then.
+     */
+    virtual SkISize bakeSize() const noexcept { return worldRect().size(); }
+
+    /**
      * @brief Blits the baked surface into the target (default implementation).
      */
     void renderEvent(const AKRenderEvent &event) override;
