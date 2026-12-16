@@ -295,3 +295,134 @@ std::shared_ptr<RImage> CZ::AKTheme::windowButtonImage(Int32 scale, AKWindowButt
 
     return image;
 }
+
+SkIRect CZ::AKTheme::WindowShadow::margins() const noexcept
+{
+    // An offset moves it towards that side, leaving less room on the opposite one
+    return SkIRect::MakeLTRB(
+        std::max(0, radius - offset.x()), std::max(0, radius - offset.y()),
+        std::max(0, radius + offset.x()), std::max(0, radius + offset.y()));
+}
+
+SkISize CZ::AKTheme::WindowShadow::minSize() const noexcept
+{
+    const auto corner { [](Int32 a, Int32 b) { return std::max({ 0, a, b }); } };
+    return {
+        corner(corners.fTL, corners.fBL) + corner(corners.fTR, corners.fBR) + 2 * radius + 1,
+        corner(corners.fTL, corners.fTR) + corner(corners.fBL, corners.fBR) + 2 * radius + 1
+    };
+}
+
+std::shared_ptr<RImage> CZ::AKTheme::MakeWindowShadow(Int32 scale, const SkISize &size, const WindowShadow &shadow) noexcept
+{
+    if (size.isEmpty() || shadow.radius <= 0)
+        return {};
+
+    const Int32 rTL { std::max(0, shadow.corners.fTL) };
+    const Int32 rTR { std::max(0, shadow.corners.fTR) };
+    const Int32 rBR { std::max(0, shadow.corners.fBR) };
+    const Int32 rBL { std::max(0, shadow.corners.fBL) };
+    const SkIRect m { shadow.margins() };
+
+    auto surface { RSurface::Make(SkISize(m.fLeft + size.width() + m.fRight, m.fTop + size.height() + m.fBottom), scale, true) };
+
+    if (!surface)
+        return {};
+
+    auto pass { surface->beginPass(RPassCap_SkCanvas) };
+    SkCanvas *c { pass->getCanvas() };
+    c->clear(SK_ColorTRANSPARENT);
+
+    const SkRect rect { SkRect::MakeXYWH(m.fLeft, m.fTop, size.width(), size.height()) };
+    SkVector radii[4] {
+        { Float32(rTL), Float32(rTL) }, // upper-left
+        { Float32(rTR), Float32(rTR) }, // upper-right
+        { Float32(rBR), Float32(rBR) }, // lower-right
+        { Float32(rBL), Float32(rBL) }  // lower-left
+    };
+    SkRRect rrect;
+    rrect.setRectRadii(rect, radii);
+
+    /* Shadow */
+    SkPaint paint;
+    paint.setAntiAlias(true);
+    paint.setBlendMode(SkBlendMode::kSrc);
+    paint.setImageFilter(SkImageFilters::DropShadowOnly(shadow.offset.x(), shadow.offset.y(), Float32(shadow.radius)/3.f, Float32(shadow.radius)/3.f, 0x69000000, nullptr));
+    c->drawRRect(rrect, paint);
+
+    /* Border */
+    paint.setImageFilter(nullptr);
+    paint.setStrokeWidth(1.f);
+    paint.setStroke(true);
+    paint.setBlendMode(SkBlendMode::kSrcOver);
+
+    if (shadow.dark)
+    {
+        // A faint light line at the edge (its outer half survives the clear below) and a dark one
+        // right outside it
+        paint.setColor(0x40FFFFFF);
+        c->drawRRect(rrect, paint);
+        SkRRect outer;
+        rrect.outset(1.f, 1.f, &outer);
+        paint.setColor(0x99000000);
+        c->drawRRect(outer, paint);
+    }
+    else
+    {
+        paint.setColor(0x33000000);
+        c->drawRRect(rrect, paint);
+    }
+
+    /* Clear center (and the inner half of the border) */
+    paint.setStroke(false);
+    paint.setBlendMode(SkBlendMode::kClear);
+    c->drawRRect(rrect, paint);
+
+    if (shadow.highlight)
+    {
+        /* White top border */
+        paint.setStrokeWidth(0.25f);
+        paint.setColor(0xFFFFFFFF);
+        paint.setStroke(true);
+        paint.setBlendMode(SkBlendMode::kSrcOver);
+
+        const Int32 topEdge { std::max({ rTL, rTR, 1 }) };
+        SkPoint gPoints[2] { SkPoint(0, rect.fTop), SkPoint(0, rect.fTop + topEdge * 0.5f)};
+        SkColor gColors[2] { 0xFAFFFFFF, 0x00FFFFFF };
+        SkScalar gPos[2] { 0.f, 1.f };
+        paint.setShader(SkGradientShader::MakeLinear(gPoints, gColors, gPos, 2, SkTileMode::kClamp));
+
+        c->save();
+        c->clipRect(SkRect(rect.fLeft, rect.fTop - 1, rect.fRight, rect.fTop + topEdge));
+        SkRRect inner { rrect };
+        inner.inset(0.5f, 0.5f);
+        c->drawRRect(inner, paint);
+        c->restore();
+    }
+
+    pass.reset();
+    return surface->image();
+}
+
+std::shared_ptr<RImage> CZ::AKTheme::MakeWindowCornerMask(Int32 scale, Int32 radius, bool left, bool top) noexcept
+{
+    if (radius <= 0)
+        return {};
+
+    auto surface { RSurface::Make(SkISize::Make(radius, radius), scale, true) };
+
+    if (!surface)
+        return {};
+
+    auto pass { surface->beginPass(RPassCap_SkCanvas) };
+    SkCanvas *c { pass->getCanvas() };
+    c->clear(SK_ColorTRANSPARENT);
+
+    // The content is kept inside the disk, the square corner outside is cut
+    SkPaint paint;
+    paint.setAntiAlias(true);
+    paint.setColor(SK_ColorBLACK);
+    c->drawCircle(SkPoint::Make(left ? radius : 0, top ? radius : 0), radius, paint);
+    pass.reset();
+    return surface->image();
+}

@@ -6,6 +6,7 @@
 #include <CZ/skia/core/SkImage.h>
 #include <CZ/skia/core/SkRegion.h>
 #include <CZ/skia/core/SkFont.h>
+#include <CZ/Core/CZBorderRadius.h>
 #include <CZ/AK/Nodes/AKWindowButton.h>
 #include <CZ/AK/AK.h>
 #include <CZ/Ream/Ream.h>
@@ -323,6 +324,48 @@ public:
     static inline Int32     WindowButtonGap                         { 8 };
     /** @brief Baked AKWindowButton image for the given type and state (cached per scale/type/state). */
     virtual std::shared_ptr<RImage>  windowButtonImage              (Int32 scale, AKWindowButton::Type type, AKWindowButton::State state);
+
+    /// @name Window decorations
+    /// The shadow, border and rounded corners of windows, with client-side decorations (Marco's) and
+    /// server-side ones (the compositor's). Drawn each time: keep the images.
+    /// @{
+    constexpr static Int32 WindowBorderRadius          { 10 }; ///< The corners of a window.
+    constexpr static Int32 WindowShadowActiveRadius    { 48 }; ///< The blur of the active window's shadow.
+    constexpr static Int32 WindowShadowActiveOffsetY   { 18 }; ///< How far down the active window's shadow is.
+    constexpr static Int32 WindowShadowInactiveRadius  { 27 }; ///< The blur of the shadow of the other windows.
+    constexpr static Int32 WindowShadowInactiveOffsetY { 8 };  ///< How far down the shadow of the other windows is.
+
+    /** @brief How a window's shadow and hairline border look, see MakeWindowShadow(). */
+    struct WindowShadow
+    {
+        Int32 radius { WindowShadowActiveRadius };              ///< Blur radius.
+        SkIPoint offset { 0, WindowShadowActiveOffsetY };       ///< Of the shadow, from the window.
+        CZBorderRadius corners { CZBorderRadius::Make(WindowBorderRadius) }; ///< The window's.
+        bool dark { false };      ///< A darker border with a faint light line inside: it stands out on dark content.
+        bool highlight { false }; ///< A white line at the top edge, like light falling on it.
+
+        /// The room it takes around the window (left, top, right, bottom).
+        SkIRect margins() const noexcept;
+
+        /// The smallest window whose sides can be stretched to any size: 1 px at the middle of each is
+        /// past the corners and the blur.
+        SkISize minSize() const noexcept;
+    };
+
+    /**
+     * @brief Draws @p shadow around a window of @p size, with its inside transparent.
+     *
+     * @return An image of @p size plus WindowShadow::margins(), or `nullptr`.
+     */
+    static std::shared_ptr<RImage> MakeWindowShadow(Int32 scale, const SkISize &size, const WindowShadow &shadow) noexcept;
+
+    /**
+     * @brief Draws the mask (DstIn) that rounds a corner: a quarter disk of @p radius.
+     *
+     * @param left,top The corner of the window it's for.
+     */
+    static std::shared_ptr<RImage> MakeWindowCornerMask(Int32 scale, Int32 radius, bool left, bool top) noexcept;
+    /// @}
 
     /* First quadrant of a circle white-filled */
     /// Cache of white-filled first-quadrant circle masks, keyed by radius and scale.
