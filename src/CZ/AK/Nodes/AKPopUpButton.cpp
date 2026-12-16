@@ -1,11 +1,14 @@
 #include <CZ/AK/Nodes/AKPopUpButton.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/Core/CZTime.h>
+#include <algorithm>
 
 using namespace CZ;
 
 // A press this soon after the menu closed is the one that closed it (see acceptsPress())
 static constexpr UInt64 MenuDismissGraceMs { 150 };
+
+static constexpr CZAdaptiveColor BorderedFill { 0x14000000, 0x26FFFFFF }, BorderedHoverFill { 0x1F000000, 0x33FFFFFF };
 
 AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *parent) noexcept :
     AKPressable(CZBorderRadius::Make(5), parent),
@@ -24,14 +27,59 @@ AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *pare
     chevron.setColor(AKTheme::SecondaryLabel);
     label.setTextColor(m_labelColor);
 
+    m_tile.setPassive();
+    m_tile.setVisible(false);
+    m_tile.setBackgroundColor(AKTheme::ControlAccent);
+    m_tile.layout().setPositionType(YGPositionTypeAbsolute);
+    m_tile.layout().setPosition(YGEdgeRight, 3.f);
+    m_tile.layout().setPosition(YGEdgeTop, 3.f);
+    m_tile.layout().setPosition(YGEdgeBottom, 3.f);
+    m_tile.layout().setWidth(16.f);
+    m_tile.insertBefore(&chevron);
+
     setItems(items);
 }
 
 void AKPopUpButton::setItems(const std::vector<std::string> &items, size_t selected) noexcept
 {
     m_items = items;
+    m_groups.clear();
+    m_disabledItems.clear();
     m_selected = None;
     setSelectedIndex(selected);
+}
+
+void AKPopUpButton::startGroup(size_t index, const std::string &title) noexcept
+{
+    const auto it { std::lower_bound(m_groups.begin(), m_groups.end(), index, [](const Group &g, size_t i){ return g.index < i; }) };
+
+    if (it != m_groups.end() && it->index == index)
+        it->title = title;
+    else
+        m_groups.insert(it, { index, title });
+}
+
+void AKPopUpButton::setItemEnabled(size_t index, bool enabled) noexcept
+{
+    if (enabled)
+        m_disabledItems.erase(index);
+    else
+        m_disabledItems.insert(index);
+}
+
+void AKPopUpButton::setBordered(bool bordered) noexcept
+{
+    m_bordered = bordered;
+    chevron.setColor(bordered ? AKTheme::AlternateSelectedControlText : AKTheme::SecondaryLabel);
+    m_tile.setVisible(bordered);
+    layout().setPadding(YGEdgeRight, bordered ? 4.f : 3.f);
+    layout().setGap(YGGutterColumn, bordered ? 8.f : 2.f);
+
+    // A fixed width, if it has one: the chevron at its end
+    layout().setJustifyContent(bordered ? YGJustifySpaceBetween : YGJustifyFlexStart);
+    label.setTruncates(bordered);
+    label.layout().setFlexShrink(bordered ? 1.f : 0.f);
+    updateState();
 }
 
 void AKPopUpButton::setSelectedIndex(size_t index) noexcept
@@ -48,7 +96,7 @@ const std::string &AKPopUpButton::selectedText() const noexcept
 
 void AKPopUpButton::select(size_t index) noexcept
 {
-    if (index >= m_items.size() || index == m_selected)
+    if (index >= m_items.size() || index == m_selected || !itemEnabled(index))
         return;
 
     setSelectedIndex(index);
@@ -102,4 +150,6 @@ void AKPopUpButton::updateState() noexcept
 
     if (m_menuOpen)
         setBackgroundColor(AKTheme::ControlPressedFill);
+    else if (m_bordered && !pressed())
+        setBackgroundColor(hovered() ? BorderedHoverFill : BorderedFill);
 }

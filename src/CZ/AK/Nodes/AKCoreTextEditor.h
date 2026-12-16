@@ -264,6 +264,12 @@ public:
     /** @brief Keyboard focus was lost (e.g. a click elsewhere). */
     CZSignal<> onEditingFinished;
 
+    /**
+     * @brief Asked about each key pressed before the editor uses it: `true` if it was used, so the
+     *        editor ignores it (e.g. Up and Down changing a number, see AKNumberField).
+     */
+    std::function<bool(const CZKeyboardKeyEvent&)> keyFilter;
+
 protected:
     void bakeEvent(const AKBakeEvent &event) override;
     SkISize bakeSize() const noexcept override;

@@ -102,10 +102,31 @@ void AKSlider::setStyle(Style style) noexcept
     updateGeometry();
 }
 
+void AKSlider::setTicks(const std::vector<SkScalar> &values) noexcept
+{
+    setTickCount(UInt32(values.size()));
+    m_tickValues = values;
+    updateGeometry();
+}
+
+void AKSlider::setFillOrigin(SkScalar origin) noexcept
+{
+    m_fillOrigin = std::clamp(origin, 0.f, 1.f);
+    updateGeometry();
+}
+
+SkScalar AKSlider::tickValue(size_t i) const noexcept
+{
+    const size_t n { m_ticks.size() };
+    return i < m_tickValues.size() ? m_tickValues[i] : n == 1 ? 0.5f : SkScalar(i) / SkScalar(n - 1);
+}
+
 void AKSlider::setTickCount(UInt32 count) noexcept
 {
+    m_tickValues.clear();
+
     if (count == m_ticks.size())
-        return;
+        return updateGeometry();
 
     while (m_ticks.size() > count)
         m_ticks.pop_back();
@@ -162,9 +183,10 @@ void AKSlider::updateGeometry() noexcept
         m_track.layout().setPosition(YGEdgeTop, trackY);
         m_track.layout().setWidth(w - h + 2.f * radius);
         m_track.layout().setHeight(TrackHeight);
-        m_fill.layout().setPosition(YGEdgeLeft, h / 2.f - radius);
+        const SkScalar originX { std::round(m_fillOrigin * (w - h)) };
+        m_fill.layout().setPosition(YGEdgeLeft, h / 2.f - radius + std::min(originX, knobX));
         m_fill.layout().setPosition(YGEdgeTop, trackY);
-        m_fill.layout().setWidth(knobX + 2.f * radius);
+        m_fill.layout().setWidth(std::abs(knobX - originX) + 2.f * radius);
         m_fill.layout().setHeight(TrackHeight);
         m_knob.layout().setPosition(YGEdgeLeft, knobX);
         m_knob.layout().setWidth(h);
@@ -176,7 +198,7 @@ void AKSlider::updateGeometry() noexcept
 
         for (size_t i = 0; i < n; i++)
         {
-            const SkScalar x { n == 1 ? (w - TickWidth) / 2.f : h / 2.f - TickWidth / 2.f + (w - h) * SkScalar(i) / SkScalar(n - 1) };
+            const SkScalar x { h / 2.f - TickWidth / 2.f + (w - h) * tickValue(i) };
             m_ticks[i]->layout().setPosition(YGEdgeLeft, std::round(x));
             m_ticks[i]->layout().setPosition(YGEdgeTop, std::round((h - tickHeight) / 2.f));
             m_ticks[i]->layout().setWidth(TickWidth);
@@ -192,6 +214,7 @@ void AKSlider::updateGeometry() noexcept
     m_track.layout().setPosition(YGEdgeTop, 0.f);
     m_track.layout().setWidthPercent(100.f);
     m_track.layout().setHeightPercent(100.f);
+    m_fill.layout().setPosition(YGEdgeLeft, 0.f);
     m_fill.layout().setPosition(YGEdgeTop, 0.f);
     m_fill.layout().setHeightPercent(100.f);
     m_icon.setVisible(m_hasIcon);
@@ -275,8 +298,13 @@ void AKSlider::pointerButtonEvent(const CZPointerButtonEvent &e)
     {
         if (m_snaps && m_ticks.size() > 1)
         {
-            const SkScalar steps { SkScalar(m_ticks.size() - 1) };
-            changeValue(std::round(m_value * steps) / steps);
+            SkScalar closest { tickValue(0) };
+
+            for (size_t i = 1; i < m_ticks.size(); i++)
+                if (std::abs(tickValue(i) - m_value) < std::abs(closest - m_value))
+                    closest = tickValue(i);
+
+            changeValue(closest);
         }
 
         m_dragging = false;

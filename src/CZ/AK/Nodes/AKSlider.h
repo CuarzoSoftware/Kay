@@ -63,6 +63,16 @@ public:
     void setTickCount(UInt32 count) noexcept;
     UInt32 tickCount() const noexcept { return UInt32(m_ticks.size()); }
 
+    /** @brief Tick marks at these values (from 0 to 1, in order) instead of evenly spaced, e.g. at 0 dB. */
+    void setTicks(const std::vector<SkScalar> &values) noexcept;
+
+    /**
+     * @brief The value the fill starts from (0 by default), e.g. 0.5 for one which goes both ways
+     *        (Linear style only).
+     */
+    void setFillOrigin(SkScalar origin) noexcept;
+    SkScalar fillOrigin() const noexcept { return m_fillOrigin; }
+
     /**
      * @brief Whether the value goes to the closest tick once the knob is released (off by default,
      *        see setTickCount()): then onValueChanged is emitted with it, before onReleased.
@@ -127,7 +137,10 @@ private:
     CZAdaptiveColor m_knobStroke { 0x26000000, 0x40000000 };
     CZAdaptiveColor m_iconColor { 0x99000000, 0x99000000 };
     CZAdaptiveColor m_tickColor { 0x40000000, 0x4DFFFFFF };
+    SkScalar tickValue(size_t i) const noexcept;
     std::vector<std::unique_ptr<AKRoundSolidColor>> m_ticks;
+    std::vector<SkScalar> m_tickValues; // See setTicks(), empty: evenly spaced
+    SkScalar m_fillOrigin { 0.f };
     Style m_style { Style::Pill };
     bool m_hasIcon { false };
     bool m_customColors { false }; // Track or fill set by the user (kept when the style changes)

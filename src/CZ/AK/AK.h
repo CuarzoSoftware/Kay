@@ -77,6 +77,8 @@ namespace CZ
     class AKSelectableList; /* List view with selection, opening and dragging */
     class AKDragHandle;   /* Invisible strip dragged along an axis (the edge of a panel...) */
     class AKValueControl; /* Base of drawn controls whose value is dragged (faders, knobs...) */
+    class AKKnob;
+    class AKFineDrag; /* Adds up a drag that can be slower (Shift) */
     class AKSlider;
     class AKSearchField;
     class AKAvatar;
@@ -100,6 +102,8 @@ namespace CZ
     class AKCheckBox;
     class AKSegmentedControl;
     class AKLevelIndicator;
+    class AKLevelMeter; /* Audio levels in dB, with their peaks */
+    class AKNumberField; /* A text field with a stepper */
 
     class AKIconFont;
 

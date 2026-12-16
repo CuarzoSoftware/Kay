@@ -5,6 +5,7 @@
 #include <CZ/AK/Nodes/AKFontIcon.h>
 #include <CZ/AK/Nodes/AKText.h>
 #include <CZ/Core/CZAdaptive.h>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,8 @@
  * [selected item's text][up/down chevrons]
  *
  * Borderless, highlighted while hovered or pressed (AKTheme::ControlHoverFill and
- * AKTheme::ControlPressedFill), e.g. at the trailing side of an AKFormRow. Clicking it while its
+ * AKTheme::ControlPressedFill), e.g. at the trailing side of an AKFormRow. In a form of labels and
+ * controls, setBordered() gives it a fill of its own. Clicking it while its
  * menu is open just closes the menu (it isn't opened again).
  * Dimmed while disabled (setEnabled()).
  *
@@ -37,9 +39,28 @@ public:
     /// No item selected, see selectedIndex().
     static constexpr size_t None { SIZE_MAX };
 
-    /** @brief Replaces the items, selecting @p selected (None: none). Doesn't emit onSelected. */
+    /**
+     * @brief Replaces the items, selecting @p selected (None: none). Doesn't emit onSelected.
+     *
+     * It forgets the groups and the items disabled, see startGroup() and setItemEnabled().
+     */
     void setItems(const std::vector<std::string> &items, size_t selected = 0) noexcept;
     const std::vector<std::string> &items() const noexcept { return m_items; }
+
+    /** @brief Where a group of items starts, see startGroup(). */
+    struct Group
+    {
+        size_t index;      ///< Its first item
+        std::string title; ///< Empty: none
+    };
+
+    /** @brief Separates the item at @p index and the next ones from the ones before, under @p title if it isn't empty. */
+    void startGroup(size_t index, const std::string &title = "") noexcept;
+    const std::vector<Group> &groups() const noexcept { return m_groups; }
+
+    /** @brief Whether the item at @p index can be chosen (all can by default), e.g. a device that isn't connected. */
+    void setItemEnabled(size_t index, bool enabled) noexcept;
+    bool itemEnabled(size_t index) const noexcept { return !m_disabledItems.contains(index); }
 
     /** @brief Selects the item at @p index (None: none) without emitting onSelected. */
     void setSelectedIndex(size_t index) noexcept;
@@ -61,6 +82,13 @@ public:
      */
     void setMenuOpen(bool open) noexcept;
     bool menuOpen() const noexcept { return m_menuOpen; }
+
+    /**
+     * @brief Whether it has a fill also while it isn't hovered, and its chevrons are on the accent
+     *        color, like the ones of macOS's dialogs. False by default.
+     */
+    void setBordered(bool bordered) noexcept;
+    bool bordered() const noexcept { return m_bordered; }
 
     /** @brief Color of the text (AKTheme::Label by default). */
     void setLabelColor(CZAdaptiveColor color) noexcept;
@@ -88,9 +116,12 @@ protected:
     void clicked(const CZPointerButtonEvent &event) noexcept override;
     /// @cond INTERNAL
     std::vector<std::string> m_items;
+    AKRoundSolidColor m_tile { 0, CZBorderRadius::Make(4), this }; // Behind the chevrons, if bordered
+    std::vector<Group> m_groups; // In order
+    std::set<size_t> m_disabledItems;
     size_t m_selected { None };
     CZAdaptiveColor m_labelColor;
-    bool m_menuOpen { false };
+    bool m_menuOpen { false }, m_bordered { false };
     UInt64 m_menuClosedMs { 0 }; // When the menu was closed (see acceptsPress())
     /// @endcond
 };

@@ -1646,6 +1646,9 @@ void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
 
     e.accept();
 
+    if (keyFilter && keyFilter(e))
+        return;
+
     const bool ctrl { KeyHeld(KEY_LEFTCTRL, KEY_RIGHTCTRL) };
     const bool shift { KeyHeld(KEY_LEFTSHIFT, KEY_RIGHTSHIFT) };
     const bool vertical { e.symbol == XKB_KEY_Up || e.symbol == XKB_KEY_Down };
