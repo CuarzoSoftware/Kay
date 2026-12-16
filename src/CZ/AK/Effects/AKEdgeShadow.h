@@ -52,6 +52,15 @@ public:
     CZEdge edge() const noexcept { return m_edge; };
 
     /**
+     * @brief Places it inside the parent, at @p size from the edge opposite to edge(): e.g. with
+     *        CZEdgeBottom, under a header of that height at the parent's top, over what's below.
+     *
+     * Negative (the default): outside of the parent, at its edge.
+     */
+    void setHeaderSize(SkScalar size) noexcept;
+    SkScalar headerSize() const noexcept { return m_headerSize; }
+
+    /**
      * @brief Shows the shadow only while @p scroll's content is hidden beyond its @p hiddenEdge
      *        (see AKScroll::contentHidden()), fading in and out (FadeMs).
      *
@@ -78,6 +87,7 @@ protected:
     // unchanged, so an uninitialized value equal to the edge (memory reused from a destroyed shadow)
     // left it unsized and invisible
     CZEdge m_edge { CZEdgeNone };
+    SkScalar m_headerSize { -1.f };
     /// @cond INTERNAL
     void updateScrolled(bool animated) noexcept;
     CZWeak<AKScroll> m_scroll;

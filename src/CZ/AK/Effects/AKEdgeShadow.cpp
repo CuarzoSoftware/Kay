@@ -126,6 +126,28 @@ void AKEdgeShadow::setEdge(CZEdge edge) noexcept
     }
 }
 
+void AKEdgeShadow::setHeaderSize(SkScalar size) noexcept
+{
+    if (m_headerSize == size)
+        return;
+
+    m_headerSize = size;
+    const bool inside { size >= 0.f };
+    const auto place { [&](YGEdge edge, YGEdge opposite){
+        layout().setPosition(edge, inside ? YGUndefined : -AKTheme::EdgeShadowRadius);
+        layout().setPosition(opposite, inside ? size : YGUndefined);
+    } };
+
+    switch (m_edge)
+    {
+    case CZEdgeBottom: place(YGEdgeBottom, YGEdgeTop); break;
+    case CZEdgeTop:    place(YGEdgeTop, YGEdgeBottom); break;
+    case CZEdgeLeft:   place(YGEdgeLeft, YGEdgeRight); break;
+    case CZEdgeRight:  place(YGEdgeRight, YGEdgeLeft); break;
+    default: break;
+    }
+}
+
 void AKEdgeShadow::layoutEvent(const CZLayoutEvent &event)
 {
     AKImage::layoutEvent(event);

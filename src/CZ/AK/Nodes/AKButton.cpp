@@ -41,8 +41,6 @@ void AKButton::init() noexcept
 
     // Fixed metrics.
     layout().setHeight(AKTheme::AKButtonHeight);
-    layout().setMinHeight(AKTheme::AKButtonHeight);
-    layout().setMaxHeight(AKTheme::AKButtonHeight);
     layout().setPadding(YGEdgeLeft, 12);
     layout().setPadding(YGEdgeRight, 12);
     layout().setGap(YGGutterAll, 8);
@@ -60,7 +58,6 @@ void AKButton::init() noexcept
         SkFontStyle::Width::kNormal_Width,
         SkFontStyle::Slant::kUpright_Slant));
     m_text.setFontSize(AKTheme::AKButtonFontSize);
-    m_text.setFontFamilies({ SkString("Roboto") });
     m_text.setLetterSpacing(0.1);
     m_text.setLineHeight(16);
 
@@ -76,6 +73,37 @@ void AKButton::init() noexcept
     m_colorAnim.setDuration(140);
     m_colorAnim.onUpdate.subscribe(&m_colorAnim, [this](CZAnimation*){ applyAnimatedColors(); });
     m_colorAnim.onFinish.subscribe(&m_colorAnim, [this](CZAnimation*){ applyColors(m_bgTo, m_contentTo); });
+
+    updateStyleColor();
+}
+
+void AKButton::setStyle(Style style) noexcept
+{
+    m_contentColorAuto = false;
+
+    switch (style)
+    {
+    case Style::Accent:
+        m_backgroundColor = AKTheme::ControlAccent;
+        m_contentColor = AKTheme::White;
+        break;
+    case Style::Secondary:
+        m_backgroundColor = AKTheme::ControlFill;
+        m_contentColor = AKTheme::ControlText;
+        break;
+    case Style::Plain:
+        m_backgroundColor = AKTheme::ControlColor;
+        m_contentColor = AKTheme::ControlText;
+        break;
+    case Style::Destructive:
+        m_backgroundColor = AKTheme::SystemRed;
+        m_contentColor = AKTheme::White;
+        break;
+    case Style::Link:
+        m_backgroundColor = CZAdaptiveColor(SK_ColorTRANSPARENT);
+        m_contentColor = AKTheme::Link;
+        break;
+    }
 
     updateStyleColor();
 }

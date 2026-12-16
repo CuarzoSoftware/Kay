@@ -57,6 +57,37 @@ void AKSidebarItem::setIconColor(std::optional<CZAdaptiveColor> color) noexcept
     updateColors();
 }
 
+void AKSidebarItem::setLevel(UInt32 level) noexcept
+{
+    m_level = level;
+    layout().setPadding(YGEdgeLeft, 6.f + SkScalar(level) * LevelIndent);
+}
+
+void AKSidebarItem::setCount(size_t count, bool showsZero) noexcept
+{
+    const bool shown { count > 0 || showsZero };
+
+    if (!m_count)
+    {
+        if (!shown)
+            return;
+
+        m_count = std::make_unique<AKText>("", this);
+        m_count->setPassive();
+        m_count->setFontSize(12.f);
+        m_count->layout().setFlexShrink(0.f);
+        m_count->layout().setMarginAuto(YGEdgeLeft); // At the trailing end
+
+        if (m_accessory)
+            m_count->insertBefore(m_accessory.get());
+
+        updateColors();
+    }
+
+    m_count->setText(std::to_string(count));
+    m_count->setVisible(shown);
+}
+
 AKIconButton *AKSidebarItem::setAccessory(const std::string &iconName) noexcept
 {
     if (iconName.empty())
@@ -170,6 +201,9 @@ void AKSidebarItem::updateColors() noexcept
     tile.setTileColor(m_tileColor);
     const bool noTile { SkColorGetA(m_tileColor.resolve(scheme)) == 0 };
     tile.setIconColor(noTile && emphasized ? std::optional<CZAdaptiveColor>(AKTheme::White) : m_iconColor);
+
+    if (m_count)
+        m_count->setTextColor(emphasized ? AKTheme::White : AKTheme::SecondaryLabel);
 
     if (m_accessory)
         m_accessory->setIconColor(emphasized ? AKTheme::White : AKTheme::SecondaryLabel);

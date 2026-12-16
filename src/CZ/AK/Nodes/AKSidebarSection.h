@@ -1,6 +1,8 @@
 #ifndef CZ_AKSIDEBARSECTION_H
 #define CZ_AKSIDEBARSECTION_H
 
+#include <CZ/AK/Nodes/AKActivityIndicator.h>
+#include <CZ/AK/Nodes/AKIconButton.h>
 #include <CZ/AK/Nodes/AKContainer.h>
 #include <CZ/AK/Nodes/AKSidebarItem.h>
 #include <CZ/AK/Nodes/AKText.h>
@@ -41,6 +43,26 @@ public:
     /** @brief Removes every row (see removeItem()). */
     void clear() noexcept;
 
+    /** @brief Shows a spinner in the title's row, e.g. while its account is synced. */
+    void setBusy(bool busy) noexcept;
+    bool busy() const noexcept { return m_busy; }
+
+    /** @brief Shows a warning button in the title's row (onProblemClicked), e.g. its account couldn't be synced. */
+    void setProblem(bool problem) noexcept;
+
+    /** @brief Shows a button in the title's row which hides and shows the rows. Off by default. */
+    void setCollapsible(bool collapsible) noexcept;
+
+    /** @brief Hides (or shows) the rows, see setCollapsible(). Doesn't emit onCollapsedChanged. */
+    void setCollapsed(bool collapsed) noexcept;
+    bool collapsed() const noexcept { return m_collapsed; }
+
+    /** @brief The user collapsed (true) or expanded it. */
+    CZSignal<bool> onCollapsedChanged;
+
+    /** @brief The warning button was clicked, see setProblem(). */
+    CZSignal<> onProblemClicked;
+
     /** @brief The rows, in order. */
     const std::vector<std::unique_ptr<AKSidebarItem>> &items() const noexcept { return m_items; }
 
@@ -55,6 +77,12 @@ private:
     AKSidebarSection(AKSidebarList &list, const std::string &title, AKNode *parent) noexcept;
     AKSidebarList &m_list;
     std::vector<std::unique_ptr<AKSidebarItem>> m_items;
+    /// @cond INTERNAL
+    void placeButtons() noexcept;
+    std::unique_ptr<AKActivityIndicator> m_spinner;
+    std::unique_ptr<AKIconButton> m_chevron, m_warning;
+    bool m_busy { false }, m_collapsed { false };
+    /// @endcond
     std::string m_title;
 };
 

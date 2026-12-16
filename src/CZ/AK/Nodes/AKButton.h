@@ -31,6 +31,22 @@ public:
     AKButton(const std::string &text, AKNode *parent = nullptr) noexcept;
     AKButton(const std::string &text, const std::string &icon, AKNode *parent = nullptr) noexcept;
 
+    /** @brief The usual looks of a button. */
+    enum class Style
+    {
+        Accent,      ///< The accent color: the default button of a dialog or form
+        Secondary,   ///< A translucent gray: the others beside it (also over a blurred background)
+        Plain,       ///< AKTheme::ControlColor: over a gray card
+        Destructive, ///< Red: it deletes something
+        Link         ///< Only the text, as a link
+    };
+
+    /**
+     * @brief Sets the colors of a usual look: backgroundColor() and contentColor(), which can be
+     *        changed afterwards. The automatic content color is turned off.
+     */
+    void setStyle(Style style) noexcept;
+
     AKText &textNode() noexcept { return m_text; }
     AKFontIcon &icon() noexcept { return m_icon; }
 

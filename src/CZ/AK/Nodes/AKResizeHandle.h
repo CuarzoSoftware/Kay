@@ -1,7 +1,7 @@
 #ifndef CZ_AKRESIZEHANDLE_H
 #define CZ_AKRESIZEHANDLE_H
 
-#include <CZ/AK/Nodes/AKContainer.h>
+#include <CZ/AK/Nodes/AKDragHandle.h>
 #include <CZ/Core/CZSignal.h>
 
 /**
@@ -20,7 +20,7 @@
  *
  * The width never goes past what the column's siblings leave free (their minimum widths).
  */
-class CZ::AKResizeHandle : public AKContainer
+class CZ::AKResizeHandle : public AKDragHandle
 {
 public:
     /**
@@ -29,7 +29,7 @@ public:
      */
     AKResizeHandle(AKNode &column, AKNode *parent = nullptr) noexcept;
 
-    static constexpr SkScalar Width { 6.f }; ///< Grabbable width
+    static constexpr SkScalar Width { Thickness }; ///< Grabbable width
 
     /** @brief The widths it can be dragged to. */
     void setRange(SkScalar minWidth, SkScalar maxWidth) noexcept;
@@ -37,17 +37,10 @@ public:
     SkScalar maxWidth() const noexcept { return m_max; }
 
     /** @brief Whether the user is dragging it right now. */
-    bool resizing() const noexcept { return m_resizing; }
-
-    /** @brief Ends the drag. */
-    void stop() noexcept;
+    bool resizing() const noexcept { return dragging(); }
 
     /** @brief The width the column should take now, while it's dragged. */
     CZSignal<SkScalar> onResized;
-
-protected:
-    void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-    void pointerMoveEvent(const CZPointerMoveEvent &e) override;
 
 private:
     /// The widest the column can be now: the maximum, or less if its siblings need the room.
@@ -55,8 +48,7 @@ private:
 
     AKNode &m_column;
     SkScalar m_min { 0.f }, m_max { 10000.f };
-    SkScalar m_startWidth {}, m_startX {};
-    bool m_resizing { false };
+    SkScalar m_startWidth {};
 };
 
 #endif // CZ_AKRESIZEHANDLE_H

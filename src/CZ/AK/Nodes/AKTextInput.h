@@ -35,6 +35,18 @@ public:
     void setPlain(bool plain) noexcept;
     bool plain() const noexcept { return m_plain; }
 
+    /**
+     * @brief Never with a box nor padding, as tall as its text, which wraps if it has a width to
+     *        (AKCoreTextEditor::setWrapWidth()): e.g. the title and notes of an event in its popover.
+     *
+     * Meant to be set once, when it's made. For fields with a box only while they're edited, see setPlain().
+     */
+    void setBorderless() noexcept;
+    bool borderless() const noexcept { return m_borderless; }
+
+    /** @brief Only shows the text: it can't be edited, selected nor clicked. */
+    void setReadOnly(bool readOnly) noexcept;
+
     /** @brief Size of the text and the placeholder (FontSize by default). */
     void setFontSize(SkScalar size) noexcept;
 
@@ -65,7 +77,7 @@ protected:
     /// @cond INTERNAL
     void updateColors() noexcept;
     void updateVisibilityToggle() noexcept;
-    bool m_plain { false };
+    bool m_plain { false }, m_borderless { false };
     /// @endcond
 };
 

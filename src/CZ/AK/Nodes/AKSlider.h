@@ -1,6 +1,8 @@
 #ifndef CZ_AKSLIDER_H
 #define CZ_AKSLIDER_H
 
+#include <CZ/Core/CZDoubleClick.h>
+#include <optional>
 #include <CZ/AK/Nodes/AKContainer.h>
 #include <CZ/AK/Nodes/AKRoundSolidColor.h>
 #include <CZ/AK/Nodes/AKImageFrame.h>
@@ -56,10 +58,23 @@ public:
     /**
      * @brief Tick marks along the track (Linear style only), from end to end: 0 for none (default).
      *
-     * Only marks: the value isn't snapped to them.
+     * Only marks, unless setSnapsToTicks() is on.
      */
     void setTickCount(UInt32 count) noexcept;
     UInt32 tickCount() const noexcept { return UInt32(m_ticks.size()); }
+
+    /**
+     * @brief Whether the value goes to the closest tick once the knob is released (off by default,
+     *        see setTickCount()): then onValueChanged is emitted with it, before onReleased.
+     */
+    void setSnapsToTicks(bool snaps) noexcept { m_snaps = snaps; }
+    bool snapsToTicks() const noexcept { return m_snaps; }
+
+    /**
+     * @brief The value a double click goes back to (none by default), as if it was dragged there.
+     */
+    void setDefaultValue(std::optional<SkScalar> value) noexcept { m_default = value; }
+    std::optional<SkScalar> defaultValue() const noexcept { return m_default; }
 
     /** @brief Whether the user is dragging the slider. */
     bool dragging() const noexcept { return m_dragging; }
@@ -99,6 +114,7 @@ private:
     void updateGeometry() noexcept;
     void updateColors() noexcept;
     void setValueByPointer() noexcept;
+    void changeValue(SkScalar value) noexcept; // By the user
 
     AKRoundSolidColor m_track;
     AKRoundSolidColor m_fill;
@@ -119,6 +135,9 @@ private:
     SkScalar m_value { 0.f };
     bool m_dragging { false };
     bool m_changedWhileDragging { false };
+    bool m_snaps { false };
+    std::optional<SkScalar> m_default;
+    CZDoubleClick m_doubleClick;
 };
 
 #endif // CZ_AKSLIDER_H

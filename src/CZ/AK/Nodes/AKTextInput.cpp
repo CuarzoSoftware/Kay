@@ -55,6 +55,9 @@ AKTextInput::AKTextInput(const std::string &placeholderText, AKNode *parent) noe
     editor.onEditingFinished.subscribe(this, [this]{ updateColors(); });
     editor.onSelectionChanged.subscribe(this, [this]{ updateColors(); }); // Focused: the caret moved there
 
+    editor.setTextColor(AKTheme::Text);
+    editor.setSelectionColor(AKTheme::SelectedTextBackground);
+    placeholder.setTextColor(AKTheme::PlaceholderText);
     updateColors();
 }
 
@@ -69,6 +72,39 @@ void AKTextInput::setPlain(bool plain) noexcept
 {
     m_plain = plain;
     updateColors();
+}
+
+void AKTextInput::setBorderless() noexcept
+{
+    m_borderless = true;
+    layout().setAlignItems(YGAlignStretch);
+    layout().setHeightAuto();
+    layout().setPadding(YGEdgeHorizontal, 0.f);
+    layout().setFlexShrink(1.f);
+    enableChildrenClipping(false);
+    editor.setMaxLines(0);
+    editor.layout().setMinWidth(4.f); // The caret, at least
+    editor.setTextColor(AKTheme::Label);
+    placeholder.setTextColor(AKTheme::TertiaryLabel);
+    placeholder.layout().setPosition(YGEdgeLeft, 0.f);
+    placeholder.layout().setPosition(YGEdgeTop, 0.f);
+    updateColors();
+}
+
+void AKTextInput::setReadOnly(bool readOnly) noexcept
+{
+    if (readOnly)
+    {
+        setPassive();
+        editor.setPassive();
+    }
+    else
+    {
+        setInputRegion(nullptr);
+        editor.setInputRegion(nullptr);
+    }
+
+    editor.setEditable(!readOnly);
 }
 
 void AKTextInput::setFontSize(SkScalar size) noexcept
@@ -102,12 +138,16 @@ void AKTextInput::pointerButtonEvent(const CZPointerButtonEvent &e)
 
 void AKTextInput::updateColors() noexcept
 {
+    if (m_borderless)
+    {
+        setBackgroundColor(SK_ColorTRANSPARENT);
+        setStrokeWidth(0);
+        return;
+    }
+
     const bool focused { editor.editing() };
     const bool box { focused || !m_plain };
     setBackgroundColor(box ? AKTheme::TextBackground : SK_ColorTRANSPARENT);
     setStrokeColor(focused ? AKTheme::KeyboardFocusIndicator : box ? AKTheme::OpaqueSeparator : SK_ColorTRANSPARENT);
     setStrokeWidth(focused ? 2 : 1);
-    editor.setTextColor(AKTheme::Text);
-    editor.setSelectionColor(AKTheme::SelectedTextBackground);
-    placeholder.setTextColor(AKTheme::PlaceholderText);
 }

@@ -79,3 +79,28 @@ void AKSidebarList::setSelectedItem(AKSidebarItem *item) noexcept
 
     onSelectionChanged.notify(m_selected);
 }
+
+AKSidebarItem *AKSidebarList::setDropTargetAt(SkPoint pos, const std::function<bool(const AKSidebarItem &item)> &accepts) noexcept
+{
+    AKSidebarItem *target { nullptr };
+
+    // Only where they're seen (they may be scrolled out of it)
+    const bool inside { scene() && visible() && SkRect::Make(worldRect()).contains(pos.x(), pos.y()) };
+
+    for (AKSidebarItem *item : items())
+    {
+        const bool over { inside && !target && item->visible() && SkRect::Make(item->worldRect()).contains(pos.x(), pos.y()) && accepts(*item) };
+        item->setDropTarget(over);
+
+        if (over)
+            target = item;
+    }
+
+    return target;
+}
+
+void AKSidebarList::clearDropTarget() noexcept
+{
+    for (AKSidebarItem *item : items())
+        item->setDropTarget(false);
+}

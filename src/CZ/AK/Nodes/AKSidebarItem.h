@@ -63,6 +63,17 @@ public:
     void setEmphasizesSelection(bool emphasizes) noexcept;
     bool emphasizesSelection() const noexcept { return m_emphasizes; }
 
+    /** @brief How deep it is in a tree (a folder inside another): moved to the right by LevelIndent for each level. 0 by default. */
+    void setLevel(UInt32 level) noexcept;
+    UInt32 level() const noexcept { return m_level; }
+    static constexpr SkScalar LevelIndent { 14.f };
+
+    /** @brief A number at the trailing end (e.g. the unread messages of a mailbox), 0: hidden unless @p showsZero. */
+    void setCount(size_t count, bool showsZero = false) noexcept;
+
+    /** @brief The number's text, nullptr until setCount() is used. */
+    AKText *countText() const noexcept { return m_count.get(); }
+
     /** @brief The tile behind the icon (adaptive; transparent: no tile, the icon gets the label color). */
     void setTileColor(CZAdaptiveColor color) noexcept;
     CZAdaptiveColor tileColor() const noexcept { return m_tileColor; }
@@ -113,6 +124,8 @@ protected:
     void updateColors() noexcept;
     bool overAccessory() const noexcept;
     std::unique_ptr<AKIconButton> m_accessory;
+    std::unique_ptr<AKText> m_count;
+    UInt32 m_level { 0 };
     std::optional<CZAdaptiveColor> m_iconColor;
     CZAdaptiveColor m_tileColor;
     bool m_selected { false };

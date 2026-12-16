@@ -1,6 +1,7 @@
 #ifndef CZ_AKSIDEBARLIST_H
 #define CZ_AKSIDEBARLIST_H
 
+#include <functional>
 #include <CZ/AK/Nodes/AKScroll.h>
 #include <CZ/AK/Nodes/AKSidebarItem.h>
 #include <CZ/AK/Nodes/AKSidebarSection.h>
@@ -66,6 +67,17 @@ public:
 
     /** @brief The selected row, or nullptr. */
     AKSidebarItem *selectedItem() const noexcept { return m_selected; }
+
+    /**
+     * @brief While something is dragged over the list: highlights the row under @p pos (scene
+     *        coordinates) if @p accepts it, and no other (see AKSidebarItem::setDropTarget()).
+     *
+     * @return That row, or nullptr.
+     */
+    AKSidebarItem *setDropTargetAt(SkPoint pos, const std::function<bool(const AKSidebarItem &item)> &accepts) noexcept;
+
+    /** @brief No row is highlighted anymore (the drag ended). */
+    void clearDropTarget() noexcept;
 
     /** @brief Removes every section with its rows, e.g. to fill it again (onSelectionChanged isn't emitted). */
     void clear() noexcept;

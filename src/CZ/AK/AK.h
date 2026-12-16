@@ -73,6 +73,10 @@ namespace CZ
     class AKGridView;
     class AKListView;
     class AKScrollBar;
+    class AKSelection;      /* Which items of a list are selected */
+    class AKSelectableList; /* List view with selection, opening and dragging */
+    class AKDragHandle;   /* Invisible strip dragged along an axis (the edge of a panel...) */
+    class AKValueControl; /* Base of drawn controls whose value is dragged (faders, knobs...) */
     class AKSlider;
     class AKSearchField;
     class AKAvatar;

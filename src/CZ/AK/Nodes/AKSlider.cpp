@@ -227,7 +227,12 @@ void AKSlider::setValueByPointer() noexcept
 
     // The knob's center follows the cursor.
     const SkScalar x { AKApp::Get()->pointer().pos().x() - r.x() - h / 2.f };
-    const SkScalar value { std::clamp(x / range, 0.f, 1.f) };
+    changeValue(x / range);
+}
+
+void AKSlider::changeValue(SkScalar value) noexcept
+{
+    value = std::clamp(value, 0.f, 1.f);
 
     if (value == m_value)
         return;
@@ -258,17 +263,24 @@ void AKSlider::pointerButtonEvent(const CZPointerButtonEvent &e)
         m_dragging = true;
         m_changedWhileDragging = false;
 
-        if (scene())
-            scene()->setPointerGrab(this);
+        grabPointer(true);
 
-        setValueByPointer();
+        // Back to its default value: dragging goes on once the pointer moves
+        if (m_default && m_doubleClick.press())
+            changeValue(*m_default);
+        else
+            setValueByPointer();
     }
     else if (m_dragging)
     {
-        m_dragging = false;
+        if (m_snaps && m_ticks.size() > 1)
+        {
+            const SkScalar steps { SkScalar(m_ticks.size() - 1) };
+            changeValue(std::round(m_value * steps) / steps);
+        }
 
-        if (scene() && scene()->pointerGrab() == this)
-            scene()->setPointerGrab(nullptr);
+        m_dragging = false;
+        grabPointer(false);
 
         if (m_changedWhileDragging)
             onReleased.notify(m_value);
