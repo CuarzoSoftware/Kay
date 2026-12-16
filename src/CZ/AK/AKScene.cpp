@@ -1424,13 +1424,10 @@ void AKScene::keyboardKeyEvent(const CZKeyboardKeyEvent &e) noexcept
 
     auto core { app->core() };
 
-    if (core->keymap()->repeatRateMs() == 0 || core->keymap()->pressedKeys().empty())
-    {
-        m_win->keyDelayTimer.stop(false);
-        m_win->keyRepeatTimer.stop(false);
-        m_win->repeatedKey = -1;
-    }
-    else if (e.isPressed && !e.isRepeat && e.code != m_win->repeatedKey)
+    if (core->keymap()->repeatRateMs() == 0 || core->keymap()->pressedKeys().empty() ||
+        (!e.isPressed && e.code == m_win->repeatedKey))
+        stopKeyRepeat();
+    else if (e.isPressed && !e.isRepeat)
     {
         m_win->keyRepeatTimer.stop(false);
         m_win->repeatedKey = e.code;
@@ -1441,6 +1438,13 @@ void AKScene::keyboardKeyEvent(const CZKeyboardKeyEvent &e) noexcept
         EnqueueAndPropagateToParent(e, keyboardFocus(), nullptr, false);
 }
 
+void AKScene::stopKeyRepeat() noexcept
+{
+    m_win->keyDelayTimer.stop(false);
+    m_win->keyRepeatTimer.stop(false);
+    m_win->repeatedKey = -1;
+}
+
 void AKScene::keyboardLeaveEvent(const CZKeyboardLeaveEvent &e) noexcept
 {
     auto app { AKApp::Get() };
@@ -1449,6 +1453,11 @@ void AKScene::keyboardLeaveEvent(const CZKeyboardLeaveEvent &e) noexcept
         return;
 
     auto self { m_self.lock() };
+
+    // The release goes to another window: a delay left running would repeat the key too early, if
+    // it's pressed again by the time this one has the keyboard back
+    stopKeyRepeat();
+
     app->keyboard().m_focus.reset();
     app->keyboard().onFocusChanged.notify();
 

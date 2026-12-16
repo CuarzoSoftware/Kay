@@ -180,6 +180,7 @@ private:
     void keyboardEnterEvent(const CZKeyboardEnterEvent &e) noexcept;
     void keyboardKeyEvent(const CZKeyboardKeyEvent &e) noexcept;
     void keyboardLeaveEvent(const CZKeyboardLeaveEvent &e) noexcept;
+    void stopKeyRepeat() noexcept;
 
     void windowStateEvent(const CZWindowStateEvent &e) noexcept;
     void colorSchemeEvent(const CZColorSchemeEvent &e) noexcept;
