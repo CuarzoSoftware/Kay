@@ -138,3 +138,11 @@ void AKApp::setKeyboard(AKKeyboard *keyboard) noexcept
     m_keyboard.reset(keyboard);
 }
 
+const CZInputEvent &AKApp::latestInput() noexcept
+{
+    const CZInputEvent &button { pointer().history().button };
+    const CZInputEvent &key { keyboard().history().key };
+
+    // Serials grow with each event (and wrap around)
+    return Int32(UInt32(key.serial) - UInt32(button.serial)) > 0 ? key : button;
+}

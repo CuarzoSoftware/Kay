@@ -71,6 +71,12 @@ public:
     AKKeyboard &keyboard() noexcept;
 
     /**
+     * @brief The latest button press or release, or key, whichever came last: what the user did to
+     *        get here (e.g. for the clipboard and the grab of popups opened from a command).
+     */
+    const CZInputEvent &latestInput() noexcept;
+
+    /**
      * @brief The system clipboard, or `nullptr` if the windowing layer doesn't provide one.
      *
      * @see setClipboard()
