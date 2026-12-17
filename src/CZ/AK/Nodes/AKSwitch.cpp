@@ -48,7 +48,8 @@ void AKSwitch::setOn(bool on, bool animated) noexcept
     m_on = on;
     m_anim.pause();
 
-    if (!animated)
+    // Not on screen yet: it must show up already in place
+    if (!animated || !presented())
     {
         setProgress(on ? 1.f : 0.f);
         return;

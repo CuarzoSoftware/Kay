@@ -148,7 +148,8 @@ protected:
     void pointerLeaveEvent(const CZPointerLeaveEvent &event) override;
     void windowStateEvent(const CZWindowStateEvent &event) override;
     void colorSchemeEvent(const CZColorSchemeEvent &event) override;
-    void updateStyleColor() noexcept;
+    // Resolves the colors for the current state (fading to them if animated and on screen).
+    void updateStyleColor(bool animated = true) noexcept;
     // Applies fill/content colors to the nodes directly (no animation).
     void applyColors(SkColor background, SkColor content) noexcept;
     // Applies the eased, interpolated colors for the current animation value.
@@ -180,7 +181,6 @@ protected:
     CZLinearAnimation m_colorAnim;
     SkColor m_bgFrom { SK_ColorTRANSPARENT }, m_bgTo { SK_ColorTRANSPARENT }, m_bgTarget { SK_ColorTRANSPARENT };
     SkColor m_contentFrom { SK_ColorTRANSPARENT }, m_contentTo { SK_ColorTRANSPARENT }, m_contentTarget { SK_ColorTRANSPARENT };
-    bool m_colorsSeeded { false };
 };
 
 #endif // CZ_AKBUTTON_H

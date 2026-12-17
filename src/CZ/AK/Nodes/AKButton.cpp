@@ -195,10 +195,10 @@ void AKButton::windowStateEvent(const CZWindowStateEvent &event)
 void AKButton::colorSchemeEvent(const CZColorSchemeEvent &event)
 {
     AKRoundSolidColor::colorSchemeEvent(event); // updates colorScheme()
-    updateStyleColor();                         // re-resolve the adaptive fills/content for it
+    updateStyleColor(false);                    // re-resolve the adaptive fills/content for it
 }
 
-void AKButton::updateStyleColor() noexcept
+void AKButton::updateStyleColor(bool animated) noexcept
 {
     // Interaction state opacities for the translucent overlay blended over the fill.
     static constexpr Float32 hoverOpacity    { 0.08f };
@@ -271,10 +271,11 @@ void AKButton::updateStyleColor() noexcept
     m_bgTarget = bg;
     m_contentTarget = content;
 
-    if (!m_colorsSeeded)
+    // Only what the user can see changing is animated: a button styled after being created (or while
+    // hidden) shows up with its final colors. With a new color scheme everything else changes at once.
+    if (!animated || !presented())
     {
-        // First run: no animation, snap to the initial colors.
-        m_colorsSeeded = true;
+        m_colorAnim.pause();
         m_bgFrom = m_bgTo = bg;
         m_contentFrom = m_contentTo = content;
         applyColors(bg, content);

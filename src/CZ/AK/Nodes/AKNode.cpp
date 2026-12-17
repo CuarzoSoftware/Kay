@@ -170,6 +170,18 @@ AKNode *AKNode::closestClipperParent() const noexcept
     return parent()->closestClipperParent();
 }
 
+bool AKNode::presented() const noexcept
+{
+    if (!m_scene)
+        return false;
+
+    for (const auto &t : m_targets)
+        if (!t.second.prevSceneClip.isEmpty())
+            return true;
+
+    return false;
+}
+
 void AKNode::forgetTargetsState() noexcept
 {
     // What was presented on each target (its clip, pending damage) no longer reflects the screen:

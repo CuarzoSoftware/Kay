@@ -296,6 +296,15 @@ public:
     bool visible() const noexcept { return layout().display() != YGDisplayNone; }
 
     /**
+     * @brief Whether part of the node was on screen in the last frame rendered.
+     *
+     * `false` until it's first rendered, and while it's hidden, scrolled out of view, covered or out
+     * of a scene. Useful to animate only the changes the user can see: e.g. a control set up right
+     * after being created (or while its page isn't shown) must appear with its final look.
+     */
+    bool presented() const noexcept;
+
+    /**
      * @brief The node that actually receives children (like Vue's default slot).
      *
      * Composite components may redirect children to an internal sub-node via setSlot().

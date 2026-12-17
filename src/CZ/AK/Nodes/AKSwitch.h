@@ -24,7 +24,11 @@ public:
     static constexpr SkScalar Height { 22.f };
     static constexpr UInt32 AnimationMs { 160 };
 
-    /** @brief Turns it on or off (animated by default). Doesn't emit onToggled. */
+    /**
+     * @brief Turns it on or off. Doesn't emit onToggled.
+     *
+     * Animated by default, unless it isn't on screen (see presented()).
+     */
     void setOn(bool on, bool animated = true) noexcept;
     bool on() const noexcept { return m_on; }
 
