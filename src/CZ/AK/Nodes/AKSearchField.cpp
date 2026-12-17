@@ -1,5 +1,6 @@
 #include <CZ/AK/Nodes/AKSearchField.h>
 #include <CZ/AK/AKTheme.h>
+#include <CZ/AK/AKScene.h>
 #include <CZ/AK/Input/AKPointer.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
@@ -78,6 +79,10 @@ void AKSearchField::setFillColor(CZAdaptiveColor color) noexcept
 void AKSearchField::pointerButtonEvent(const CZPointerButtonEvent &e)
 {
     AKRoundSolidColor::pointerButtonEvent(e);
+
+    // On the box around the text (the editor shows it for presses on itself)
+    if (e.button == BTN_RIGHT && scene() && scene()->pointerFocus() != &editor)
+        return editor.showContextMenu(e);
 
     if (e.button != BTN_LEFT || !e.pressed)
         return;

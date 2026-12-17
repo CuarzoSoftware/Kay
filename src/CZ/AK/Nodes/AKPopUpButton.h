@@ -3,6 +3,7 @@
 
 #include <CZ/AK/Nodes/AKPressable.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
+#include <CZ/AK/Nodes/AKImageFrame.h>
 #include <CZ/AK/Nodes/AKText.h>
 #include <CZ/Core/CZAdaptive.h>
 #include <set>
@@ -46,6 +47,16 @@ public:
      */
     void setItems(const std::vector<std::string> &items, size_t selected = 0) noexcept;
     const std::vector<std::string> &items() const noexcept { return m_items; }
+
+    /**
+     * @brief Icons for the items, by index (an empty provider or a shorter list: none for those),
+     *        e.g. folders. The selected one is shown before the text, and the menu shows them all
+     *        (MPopUpButton). setItems() removes them.
+     */
+    void setItemIcons(std::vector<AKImageFrame::ImageProvider> icons) noexcept;
+
+    /** @brief The icon of the item at @p index, an empty provider if it has none. */
+    const AKImageFrame::ImageProvider &itemIcon(size_t index) const noexcept;
 
     /** @brief Where a group of items starts, see startGroup(). */
     struct Group
@@ -99,6 +110,7 @@ public:
     /** @brief Clicked: the list should be shown (see openMenu()). */
     CZSignal<const CZPointerButtonEvent&> onMenuRequested;
 
+    AKImageFrame icon { this }; ///< The selected item's icon (see setItemIcons()), hidden if none
     AKText label { "", this };
     AKFontIcon chevron { "unfold_more", 14, this };
 
@@ -116,6 +128,7 @@ protected:
     void clicked(const CZPointerButtonEvent &event) noexcept override;
     /// @cond INTERNAL
     std::vector<std::string> m_items;
+    std::vector<AKImageFrame::ImageProvider> m_icons;
     AKRoundSolidColor m_tile { 0, CZBorderRadius::Make(4), this }; // Behind the chevrons, if bordered
     std::vector<Group> m_groups; // In order
     std::set<size_t> m_disabledItems;

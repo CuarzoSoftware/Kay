@@ -14,127 +14,39 @@
 
 using namespace CZ;
 
-static SkISize Upright(const SkCodec &codec) noexcept
-{
-    const SkISize size { codec.dimensions() };
-
-    if (size.isEmpty() || int64_t(size.width()) * size.height() > AKPicture::MaxPixels)
-        return SkISize::MakeEmpty();
-
-    return SkEncodedOriginSwapsWidthHeight(codec.getOrigin()) ? SkISize::Make(size.height(), size.width()) : size;
-}
-
 SkISize AKPicture::Size(const sk_sp<SkData> &data) noexcept
 {
-    const auto codec { data ? SkCodec::MakeFromData(data) : nullptr };
-    return codec ? Upright(*codec) : SkISize::MakeEmpty();
+    return ABPicture::Size(data);
 }
 
 SkISize AKPicture::FileSize(const std::filesystem::path &path) noexcept
 {
-    // Only its header is read
-    auto stream { SkStream::MakeFromFile(path.c_str()) };
-    const auto codec { stream ? SkCodec::MakeFromStream(std::move(stream)) : nullptr };
-    return codec ? Upright(*codec) : SkISize::MakeEmpty();
-}
-
-static SkISize Scaled(SkISize size, float scale) noexcept
-{
-    scale = std::min(1.f, scale);
-    return SkISize::Make(std::max(1, int(std::ceil(size.width() * scale))), std::max(1, int(std::ceil(size.height() * scale))));
+    return ABPicture::FileSize(path);
 }
 
 SkISize AKPicture::Covering(SkISize size, SkISize area) noexcept
 {
-    return Scaled(size, std::max(float(area.width()) / size.width(), float(area.height()) / size.height()));
+    return ABPicture::Covering(size, area);
 }
 
 SkISize AKPicture::Fitting(SkISize size, SkISize area) noexcept
 {
-    return Scaled(size, std::min(float(area.width()) / size.width(), float(area.height()) / size.height()));
+    return ABPicture::Fitting(size, area);
 }
 
 SkBitmap AKPicture::DecodeFile(const std::filesystem::path &path, const SizeFor &sizeFor) noexcept
 {
-    return Decode(SkData::MakeFromFileName(path.c_str()), sizeFor);
+    return ABPicture::DecodeFile(path, sizeFor);
 }
 
 SkBitmap AKPicture::Decode(const sk_sp<SkData> &data, const SizeFor &sizeFor) noexcept
 {
-    const auto codec { data ? SkCodec::MakeFromData(data) : nullptr };
-    const SkISize upright { codec ? Upright(*codec) : SkISize::MakeEmpty() };
-
-    if (upright.isEmpty())
-        return {};
-
-    const SkISize target { sizeFor ? sizeFor(upright) : upright };
-
-    if (target.isEmpty())
-        return {};
-
-    // The codec scales it down while it decodes it if it can (JPEG does 1/2, 1/4, 1/8), staying at
-    // least as large as the target
-    const SkEncodedOrigin origin { codec->getOrigin() };
-    const bool swapped { SkEncodedOriginSwapsWidthHeight(origin) };
-    const SkISize encoded { codec->dimensions() };
-    const float ratio { std::max(float(target.width()) / upright.width(), float(target.height()) / upright.height()) };
-    SkISize size { encoded };
-
-    if (ratio < 1.f)
-    {
-        const SkISize scaled { codec->getScaledDimensions(ratio) };
-        const SkISize turned { swapped ? SkISize::Make(scaled.height(), scaled.width()) : scaled };
-
-        if (turned.width() >= target.width() && turned.height() >= target.height())
-            size = scaled;
-    }
-
-    SkBitmap decoded;
-
-    if (!decoded.tryAllocPixels(codec->getInfo().makeDimensions(size).makeColorType(kRGBA_8888_SkColorType).makeAlphaType(kPremul_SkAlphaType)))
-        return {};
-
-    const auto result { codec->getPixels(decoded.pixmap()) };
-
-    // What there is of a damaged one
-    if (result != SkCodec::kSuccess && result != SkCodec::kIncompleteInput && result != SkCodec::kErrorInInput)
-        return {};
-
-    if (origin == kDefault_SkEncodedOrigin && size == target)
-        return decoded;
-
-    // Turned and scaled (smoothly, with mipmaps)
-    SkBitmap out;
-
-    if (!out.tryAllocPixels(SkImageInfo::Make(target, kRGBA_8888_SkColorType, kPremul_SkAlphaType)))
-        return {};
-
-    decoded.setImmutable();
-    SkCanvas canvas { out };
-    canvas.clear(SK_ColorTRANSPARENT);
-    canvas.scale(float(target.width()) / upright.width(), float(target.height()) / upright.height());
-
-    if (origin != kDefault_SkEncodedOrigin)
-        canvas.concat(SkEncodedOriginToMatrix(origin, upright.width(), upright.height()));
-
-    canvas.scale(float(encoded.width()) / size.width(), float(encoded.height()) / size.height());
-    canvas.drawImage(decoded.asImage(), 0.f, 0.f, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
-    return out;
+    return ABPicture::Decode(data, sizeFor);
 }
 
 SkISize AKPicture::Fitted(SkISize size, SkISize area, Fit fit) noexcept
 {
-    switch (fit)
-    {
-    case Fit::Cover:
-        return Covering(size, area);
-    case Fit::Contain:
-        return Fitting(size, area);
-    case Fit::Fill:
-        break;
-    }
-
-    return SkISize::Make(std::min(size.width(), area.width()), std::min(size.height(), area.height()));
+    return ABPicture::Fitted(size, area, fit);
 }
 
 // RGBA in memory, as Decode() makes them. nullptr if the device can't use it
@@ -163,7 +75,7 @@ std::shared_ptr<RImage> AKPicture::Load(const std::filesystem::path &path, SkISi
     if (path.empty() || area.isEmpty())
         return {};
 
-    const SkBitmap bitmap { DecodeFile(path, [area, fit](SkISize size){ return Fitted(size, area, fit); }) };
+    const SkBitmap bitmap { DecodeFile(path, [area, fit](SkISize size){ return AKPicture::Fitted(size, area, fit); }) };
     std::shared_ptr<RImage> image;
 
     if (!bitmap.isNull())

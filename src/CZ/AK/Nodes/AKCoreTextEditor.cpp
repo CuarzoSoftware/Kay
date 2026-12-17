@@ -1744,9 +1744,44 @@ void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
         insert(e.utf8);
 }
 
+void AKCoreTextEditor::showContextMenu(const CZPointerButtonEvent &e) noexcept
+{
+    if (!e.pressed || e.button != BTN_RIGHT || !selectable() || !m_contextMenu || !ContextMenuHandler)
+        return;
+
+    if (e.serial != 0 && e.serial == m_contextMenuSerial)
+        return;
+
+    m_contextMenuSerial = e.serial;
+    e.accept();
+
+    if (!hasKeyboardFocus())
+        setKeyboardFocus(true);
+
+    // Like macOS: the word under the pointer, unless it's in what's selected
+    const size_t pos { positionAt(localPointer()) };
+
+    if (!hasSelection() || pos < selectionStart() || pos > selectionEnd())
+    {
+        size_t start, end;
+        wordAt(pos, start, end);
+
+        // Past the end of a word (e.g. after the text): just the caret there
+        if (m_password || start == end || pos >= end)
+            setCaret(pos);
+        else
+            setSelection(start, end);
+    }
+
+    ContextMenuHandler(*this, e);
+}
+
 void AKCoreTextEditor::pointerButtonEvent(const CZPointerButtonEvent &e)
 {
     AKBakeable::pointerButtonEvent(e);
+
+    if (selectable() && e.button == BTN_RIGHT)
+        return showContextMenu(e);
 
     if (!selectable() || e.button != BTN_LEFT)
         return;

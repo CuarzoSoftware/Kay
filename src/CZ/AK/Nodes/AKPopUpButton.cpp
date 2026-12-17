@@ -22,6 +22,12 @@ AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *pare
     layout().setGap(YGGutterColumn, 2.f);
     layout().setFlexShrink(0.f);
 
+    icon.setPassive();
+    icon.setVisible(false);
+    icon.layout().setWidth(16.f);
+    icon.layout().setHeight(16.f);
+    icon.layout().setMargin(YGEdgeRight, 3.f);
+    icon.layout().setFlexShrink(0.f);
     label.setFontSize(FontSize);
     chevron.setPassive();
     chevron.setColor(AKTheme::SecondaryLabel);
@@ -43,10 +49,23 @@ AKPopUpButton::AKPopUpButton(const std::vector<std::string> &items, AKNode *pare
 void AKPopUpButton::setItems(const std::vector<std::string> &items, size_t selected) noexcept
 {
     m_items = items;
+    m_icons.clear();
     m_groups.clear();
     m_disabledItems.clear();
     m_selected = None;
     setSelectedIndex(selected);
+}
+
+void AKPopUpButton::setItemIcons(std::vector<AKImageFrame::ImageProvider> icons) noexcept
+{
+    m_icons = std::move(icons);
+    setSelectedIndex(m_selected);
+}
+
+const AKImageFrame::ImageProvider &AKPopUpButton::itemIcon(size_t index) const noexcept
+{
+    static const AKImageFrame::ImageProvider none;
+    return index < m_icons.size() ? m_icons[index] : none;
 }
 
 void AKPopUpButton::startGroup(size_t index, const std::string &title) noexcept
@@ -86,6 +105,17 @@ void AKPopUpButton::setSelectedIndex(size_t index) noexcept
 {
     m_selected = index < m_items.size() ? index : None;
     label.setText(selectedText());
+
+    if (const auto &provider { itemIcon(m_selected) })
+    {
+        icon.setImageProvider(provider);
+        icon.setVisible(true);
+    }
+    else
+    {
+        icon.setImage(nullptr);
+        icon.setVisible(false);
+    }
 }
 
 const std::string &AKPopUpButton::selectedText() const noexcept

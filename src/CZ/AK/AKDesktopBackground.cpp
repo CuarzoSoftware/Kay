@@ -1,5 +1,6 @@
 #include <CZ/AK/AKDesktopBackground.h>
 #include <CZ/AK/AKLog.h>
+#include <CZ/AssetBroker/ABCore.h>
 #include <CZ/XDG/XDGINI.h>
 #include <algorithm>
 #include <cctype>
@@ -85,5 +86,15 @@ std::shared_ptr<RImage> AKDesktopBackground::image(SkISize area, SkBitmap *pixel
     if (pixels)
         pixels->reset();
 
-    return picture.empty() ? nullptr : AKPicture::Load(picture, area, fit, pixels);
+    if (picture.empty())
+        return nullptr;
+
+    // The same image for everything showing it (the desktop, the lock screen, Launchpad…) on a
+    // screen of that size, through the AssetBroker. Its pixels are only read here
+    if (!pixels)
+        if (auto ab { ABCore::GetOrMake() })
+            if (auto image { ab->picture(picture, area, fit) })
+                return image;
+
+    return AKPicture::Load(picture, area, fit, pixels);
 }

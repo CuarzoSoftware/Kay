@@ -365,6 +365,19 @@ public:
      * @param left,top The corner of the window it's for.
      */
     static std::shared_ptr<RImage> MakeWindowCornerMask(Int32 scale, Int32 radius, bool left, bool top) noexcept;
+
+    /**
+     * @brief The shadow of MakeWindowShadow(), drawn once and shared with other apps (see assetBroker()).
+     *
+     * For the standard images: the smallest window that can be stretched (@p size is
+     * WindowShadow::minSize()), the same for every window with that look. A shadow for a given window
+     * size (e.g. a window too small to be stretched) is only used by it: draw it with
+     * MakeWindowShadow() instead. Drawn in-process if the broker can't.
+     */
+    virtual std::shared_ptr<RImage> windowShadow(Int32 scale, const SkISize &size, const WindowShadow &shadow) noexcept;
+
+    /// The mask of MakeWindowCornerMask(), drawn once and shared with other apps (see assetBroker()).
+    virtual std::shared_ptr<RImage> windowCornerMask(Int32 scale, Int32 radius, bool left, bool top) noexcept;
     /// @}
 
     /* First quadrant of a circle white-filled */

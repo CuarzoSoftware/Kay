@@ -393,7 +393,9 @@ std::shared_ptr<RImage> CZ::AKTheme::MakeWindowShadow(Int32 scale, const SkISize
         paint.setShader(SkGradientShader::MakeLinear(gPoints, gColors, gPos, 2, SkTileMode::kClamp));
 
         c->save();
-        c->clipRect(SkRect(rect.fLeft, rect.fTop - 1, rect.fRight, rect.fTop + topEdge));
+        // Only along the straight top edge: on the corners' curves the thin stroke rasterizes as a
+        // light smear inside the window (on the CPU, see ABGenerators; keep both in sync)
+        c->clipRect(SkRect(rect.fLeft + rTL, rect.fTop - 1, rect.fRight - rTR, rect.fTop + topEdge));
         SkRRect inner { rrect };
         inner.inset(0.5f, 0.5f);
         c->drawRRect(inner, paint);
@@ -402,6 +404,33 @@ std::shared_ptr<RImage> CZ::AKTheme::MakeWindowShadow(Int32 scale, const SkISize
 
     pass.reset();
     return surface->image();
+}
+
+std::shared_ptr<RImage> CZ::AKTheme::windowShadow(Int32 scale, const SkISize &size, const WindowShadow &shadow) noexcept
+{
+    if (size.isEmpty() || shadow.radius <= 0)
+        return {};
+
+    if (auto *ab { assetBroker() })
+        if (auto image { ab->generate({ ABGenerators::AKWindowShadow,
+                { size.width(), size.height(), std::max(1, scale), shadow.radius, shadow.offset.x(), shadow.offset.y(),
+                  std::max(0, shadow.corners.fTL), std::max(0, shadow.corners.fTR), std::max(0, shadow.corners.fBR),
+                  std::max(0, shadow.corners.fBL), shadow.dark, shadow.highlight }, {} }) })
+            return image;
+
+    return MakeWindowShadow(scale, size, shadow);
+}
+
+std::shared_ptr<RImage> CZ::AKTheme::windowCornerMask(Int32 scale, Int32 radius, bool left, bool top) noexcept
+{
+    if (radius <= 0)
+        return {};
+
+    if (auto *ab { assetBroker() })
+        if (auto image { ab->generate({ ABGenerators::AKWindowCornerMask, { radius, std::max(1, scale), left, top }, {} }) })
+            return image;
+
+    return MakeWindowCornerMask(scale, radius, left, top);
 }
 
 std::shared_ptr<RImage> CZ::AKTheme::MakeWindowCornerMask(Int32 scale, Int32 radius, bool left, bool top) noexcept

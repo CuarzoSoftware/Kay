@@ -28,6 +28,9 @@
  * into a single color matrix applied in the last blur pass, so they're free. Larger radii are
  * cheaper: the backdrop is processed at a proportionally lower resolution.
  *
+ * With SetReduceTransparency() (accessibility, like macOS' "Reduce transparency") every effect
+ * draws its material's tint fully opaque instead: the same area and clip, nothing blurred.
+ *
  * @ingroup AKEffects
  */
 class CZ::AKBackgroundBlurEffect : public AKBackgroundEffect
@@ -96,6 +99,18 @@ public:
      * @param target The node to which this effect is applied. Can be nullptr.
      */
     AKBackgroundBlurEffect(AKNode *target = nullptr) noexcept;
+    ~AKBackgroundBlurEffect() noexcept;
+
+    /**
+     * @brief Makes every blur effect of the process opaque: the material's tint without
+     *        transparency, nothing blurred (or blurred again if @p reduce is `false`).
+     *
+     * Repaints the effects already shown. `false` by default.
+     */
+    static void SetReduceTransparency(bool reduce) noexcept;
+
+    /// See SetReduceTransparency().
+    static bool ReduceTransparency() noexcept;
 
     /**
      * @brief Sets the blur radius: the Gaussian standard deviation in logical units (like CSS `blur()`).

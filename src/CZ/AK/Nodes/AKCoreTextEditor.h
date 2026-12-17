@@ -270,6 +270,28 @@ public:
      */
     std::function<bool(const CZKeyboardKeyEvent&)> keyFilter;
 
+    /* ---------------------------------- Context menu ---------------------------------- */
+
+    /**
+     * @brief Shows the menu of a right click on selectable text (Cut, Copy, Paste, Select All, as
+     *        they apply), from the toolkit that has menus: Marco sets it.
+     *
+     * Called with the editor and the press once the press selected the word under the pointer
+     * (unless it was in the selection). Empty: no menu.
+     */
+    static inline std::function<void(AKCoreTextEditor &editor, const CZPointerButtonEvent &press)> ContextMenuHandler;
+
+    /** @brief Whether a right click shows ContextMenuHandler's menu (`true` by default), e.g. off where the app shows its own. */
+    void setContextMenuEnabled(bool enabled) noexcept { m_contextMenu = enabled; }
+    bool contextMenuEnabled() const noexcept { return m_contextMenu; }
+
+    /**
+     * @brief Shows the context menu for the right press @p e (selecting the word under the pointer
+     *        first), if it's enabled and selectable(). Right presses on the editor do it; boxes
+     *        around one (AKTextInput, AKSearchField) call it for presses on them.
+     */
+    void showContextMenu(const CZPointerButtonEvent &e) noexcept;
+
 protected:
     void bakeEvent(const AKBakeEvent &event) override;
     SkISize bakeSize() const noexcept override;
@@ -375,6 +397,8 @@ private:
     size_t m_anchor { 0 }, m_caret { 0 };
     SkScalar m_preferredX { -1.f }; // Kept while moving up/down
     bool m_selectable { true }, m_editable { false }, m_multiline { false }, m_password { false };
+    bool m_contextMenu { true };
+    UInt32 m_contextMenuSerial { 0 }; // Of the press that showed it (the box around also gets the press)
 
     // Pointer selection: 1 = characters, 2 = words, 3 = everything
     bool m_dragging { false };

@@ -1,5 +1,6 @@
 #include <CZ/AK/Nodes/AKTextInput.h>
 #include <CZ/AK/AKTheme.h>
+#include <CZ/AK/AKScene.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <linux/input-event-codes.h>
 
@@ -128,6 +129,10 @@ void AKTextInput::updateVisibilityToggle() noexcept
 void AKTextInput::pointerButtonEvent(const CZPointerButtonEvent &e)
 {
     AKRoundSolidColor::pointerButtonEvent(e);
+
+    // On the box around the text (the editor shows it for presses on itself)
+    if (e.button == BTN_RIGHT && scene() && scene()->pointerFocus() != &editor)
+        return editor.showContextMenu(e);
 
     if (e.button == BTN_LEFT && e.pressed)
     {

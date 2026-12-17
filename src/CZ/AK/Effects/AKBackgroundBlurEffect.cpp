@@ -11,6 +11,7 @@
 #include <CZ/Ream/RImage.h>
 #include <CZ/Ream/RPass.h>
 #include <cstdlib>
+#include <vector>
 
 using namespace CZ;
 
@@ -43,9 +44,36 @@ static void FillMagenta(RPainter &painter, const SkIRect &rect) noexcept
     painter.drawColor(SkRegion(rect));
 }
 
+// Every effect, to repaint them when SetReduceTransparency() changes
+static std::vector<AKBackgroundBlurEffect*> s_effects;
+static bool s_reduceTransparency { false };
+
+void AKBackgroundBlurEffect::SetReduceTransparency(bool reduce) noexcept
+{
+    if (s_reduceTransparency == reduce)
+        return;
+
+    s_reduceTransparency = reduce;
+
+    for (auto *effect : s_effects)
+        effect->addChange(CHMaterial);
+}
+
+bool AKBackgroundBlurEffect::ReduceTransparency() noexcept
+{
+    return s_reduceTransparency;
+}
+
+AKBackgroundBlurEffect::~AKBackgroundBlurEffect() noexcept
+{
+    std::erase(s_effects, this);
+}
+
 AKBackgroundBlurEffect::AKBackgroundBlurEffect(AKNode *target) noexcept :
     AKBackgroundEffect(Behind)
 {
+    s_effects.push_back(this);
+
     if (target)
         target->addBackgroundEffect(this);
 
@@ -308,7 +336,21 @@ void AKBackgroundBlurEffect::renderEvent(const AKRenderEvent &p)
     else
         m_blur2 = RSurface::Make(copySize, blur2Scale, false);
 
-    if (reblur)
+    if (reblur && s_reduceTransparency)
+    {
+        // Reduce transparency: the tint, opaque, where the blur would be (drawn below as usual,
+        // with the clip)
+        SkColor4f tint { material(colorScheme()).tint };
+        tint.fA = 1.f;
+        auto pass { m_blur2->beginPass(RPassCap_Painter) };
+        auto *painter { pass->getPainter() };
+        painter->setBlendMode(RBlendMode::Src);
+        painter->setColor(tint.toSkColor());
+        painter->drawColor(SkRegion(m_blur2->geometry().viewport.roundOut()));
+        pass.reset();
+        onBlurred.notify();
+    }
+    else if (reblur)
     {
         // H Pass: bdt => x0.5 blur destination (no saturation)
         auto pass { m_blur->beginPass(RPassCap_Painter) };
