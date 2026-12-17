@@ -11,6 +11,7 @@
 #include <CZ/skia/core/SkMatrix.h>
 #include <CZ/skia/core/SkRegion.h>
 #include <yoga/Yoga.h>
+#include <memory>
 
 /**
  * @brief A scene render destination.

@@ -3,6 +3,7 @@
 
 #include <CZ/AK/AKObject.h>
 #include <CZ/Ream/Ream.h>
+#include <memory>
 #include <optional>
 
 namespace CZ { class ABCore; }

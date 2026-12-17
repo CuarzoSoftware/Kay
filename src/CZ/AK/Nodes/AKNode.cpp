@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 #include <yoga/Yoga.h>
 
 using namespace CZ;

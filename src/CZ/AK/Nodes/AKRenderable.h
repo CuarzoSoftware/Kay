@@ -4,6 +4,7 @@
 #include <CZ/AK/Nodes/AKNode.h>
 #include <CZ/Core/CZAdaptive.h>
 #include <CZ/Ream/RBlendMode.h>
+#include <algorithm>
 
 /**
  * @brief A node that renders directly into an AKTarget.

@@ -2,6 +2,7 @@
 #include <CZ/AK/AKTheme.h>
 #include <CZ/Core/Events/CZColorSchemeEvent.h>
 #include <algorithm>
+#include <cmath>
 
 using namespace CZ;
 

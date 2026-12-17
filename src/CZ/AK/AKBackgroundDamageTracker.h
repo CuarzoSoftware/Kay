@@ -4,6 +4,7 @@
 #include <CZ/AK/AKObject.h>
 #include <CZ/skia/core/SkRegion.h>
 #include <CZ/Ream/Ream.h>
+#include <memory>
 
 /**
  * @brief Background capturer.

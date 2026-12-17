@@ -2,6 +2,7 @@
 #define CZ_AKEMOJI_H
 
 #include <CZ/skia/core/SkString.h>
+#include <cstdint>
 #include <string_view>
 
 namespace skia::textlayout
