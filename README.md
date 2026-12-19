@@ -10,7 +10,7 @@
 
 # Kay
 
-> This project is part of the [Cuarzo Framework](https://github.com/CuarzoSoftware/Cuarzo). Follow the instructions there to build and install it.
+> This project is part of the [Cuarzo Framework](https://cuarzosoftware.github.io/CuarzoSoftware/). Follow the instructions there to build and install it.
 
 > ⚠️ **This project is a work in progress.**
 
