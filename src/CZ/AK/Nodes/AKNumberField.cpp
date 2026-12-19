@@ -158,12 +158,21 @@ void AKNumberField::setValue(double value) noexcept
 
 void AKNumberField::updateText() noexcept
 {
-    const std::string text { Text(m_value, m_decimals) };
+    const std::string text { m_format ? m_format(m_value) : Text(m_value, m_decimals) };
 
     if (input.text() != text)
         input.setText(text);
 
     m_typed = false;
+}
+
+void AKNumberField::setFormat(std::function<std::string(double)> format,
+                              std::function<std::optional<double>(const std::string&)> parse) noexcept
+{
+    m_format = std::move(format);
+    m_parse = std::move(parse);
+    m_typed = false;
+    updateText();
 }
 
 void AKNumberField::setEnabled(bool enabled) noexcept
@@ -197,7 +206,7 @@ void AKNumberField::commit() noexcept
     if (input.text().find_first_not_of(' ') == std::string::npos)
         reset();
     else
-        change(Parse(input.text()).value_or(m_value));
+        change((m_parse ? m_parse(input.text()) : Parse(input.text())).value_or(m_value));
 }
 
 void AKNumberField::reset() noexcept
@@ -209,7 +218,18 @@ void AKNumberField::step(bool up) noexcept
 {
     commit();
     const double by { AKCanvas::Shift() ? m_shiftStep : m_step };
-    change(m_value + (up ? by : -by));
+    double value { m_value + (up ? by : -by) };
+
+    if (m_wraps)
+    {
+        // The range is m_min to m_max inclusive, at the precision shown
+        const double period { m_max - m_min + std::pow(10.0, -m_decimals) };
+
+        if (period > 0.0)
+            value = m_min + std::fmod(std::fmod(value - m_min, period) + period, period);
+    }
+
+    change(value);
 }
 
 void AKNumberField::leave() noexcept

@@ -5,6 +5,7 @@
 #include <CZ/AK/Nodes/AKPressable.h>
 #include <CZ/AK/Nodes/AKTextInput.h>
 #include <CZ/Core/CZTimer.h>
+#include <functional>
 #include <optional>
 
 /**
@@ -39,6 +40,22 @@ public:
 
     /** @brief How much the arrows change it, and how much with Shift (both 1 by default). */
     void setStep(double step, double shiftStep) noexcept { m_step = step; m_shiftStep = shiftStep; }
+
+    /**
+     * @brief Shows the value as other text than a number, and reads it back when it's typed.
+     *
+     * E.g. a time of the day as minutes (from 0 to 1439), shown as "07:30": @p parse returns
+     * nullopt for text it can't read (the value then stays). Both empty: a number again.
+     */
+    void setFormat(std::function<std::string(double value)> format,
+                   std::function<std::optional<double>(const std::string &text)> parse) noexcept;
+
+    /**
+     * @brief The arrows and keys go around the range instead of stopping at its ends (off by
+     *        default): past the greatest value comes the smallest (e.g. 23:45, 00:00 of a time).
+     */
+    void setWraps(bool wraps) noexcept { m_wraps = wraps; }
+    bool wraps() const noexcept { return m_wraps; }
 
     /** @brief See the class description (none by default). */
     void setDefaultValue(std::optional<double> value) noexcept { m_default = value; }
@@ -91,8 +108,10 @@ private:
 
     double m_min, m_max, m_value, m_step { 1.0 }, m_shiftStep { 1.0 };
     std::optional<double> m_default;
+    std::function<std::string(double)> m_format;
+    std::function<std::optional<double>(const std::string&)> m_parse;
     int m_decimals;
-    bool m_enabled { true }, m_typed { false };
+    bool m_enabled { true }, m_typed { false }, m_wraps { false };
     Arrow m_up { *this, true }, m_down { *this, false };
     /// @endcond
 };
