@@ -5,6 +5,7 @@
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/AKEmoji.h>
 #include <CZ/AK/AKApp.h>
+#include <CZ/AK/Nodes/AKScroll.h>
 #include <CZ/Core/CZMouseSettings.h>
 #include <CZ/Core/CZKeymap.h>
 #include <CZ/Core/CZTime.h>
@@ -1742,6 +1743,59 @@ void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
     // Typing (control characters aren't text)
     if (!ctrl && !e.utf8.empty() && static_cast<unsigned char>(e.utf8[0]) >= 0x20 && e.utf8[0] != 0x7F)
         insert(e.utf8);
+}
+
+bool AKCoreTextEditor::FocusNext(AKNode *root, bool backwards) noexcept
+{
+    if (!root)
+        return false;
+
+    // Shown: it and every parent up to root
+    const auto shown = [root](const AKNode *node) {
+        for (; node; node = node->parent())
+        {
+            if (!node->visible())
+                return false;
+
+            if (node == root)
+                return true;
+        }
+
+        return true;
+    };
+
+    std::vector<AKCoreTextEditor*> all;
+    FindNodesWithType(root, &all);
+    std::erase_if(all, [&](AKCoreTextEditor *e){ return !e->editable() || e->worldRect().isEmpty() || !shown(e); });
+    std::stable_sort(all.begin(), all.end(), [](const AKCoreTextEditor *a, const AKCoreTextEditor *b){
+        const SkIRect ra { a->worldRect() }, rb { b->worldRect() };
+
+        // On the same line (overlapping vertically): left to right
+        if (ra.fTop < rb.fBottom && rb.fTop < ra.fBottom)
+            return ra.fLeft < rb.fLeft;
+
+        return ra.fTop < rb.fTop;
+    });
+
+    const auto it { std::find_if(all.begin(), all.end(), [](const AKCoreTextEditor *e){ return e->editing(); }) };
+
+    if (it == all.end() || all.size() < 2)
+        return it != all.end();
+
+    const size_t next { (size_t(it - all.begin()) + (backwards ? all.size() - 1 : 1)) % all.size() };
+    AKCoreTextEditor *from { *it }, *to { all[next] };
+    from->setSelection(from->caret(), from->caret()); // Else its selection stays, gray
+    to->setKeyboardFocus(true);
+    to->selectAll();
+
+    for (AKNode *node { to->parent() }; node; node = node->parent())
+        if (auto *scroll { dynamic_cast<AKScroll*>(node) })
+        {
+            scroll->reveal(*to, 10.f);
+            break;
+        }
+
+    return true;
 }
 
 void AKCoreTextEditor::showContextMenu(const CZPointerButtonEvent &e) noexcept

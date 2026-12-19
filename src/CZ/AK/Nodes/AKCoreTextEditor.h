@@ -194,6 +194,18 @@ public:
     /** @brief Being edited: editable() and with keyboard focus. */
     bool editing() const noexcept;
 
+    /**
+     * @brief Moves the keyboard focus from the field being edited to the next editable one under
+     *        @p root (the previous one if @p backwards), as they're read: top to bottom, then left
+     *        to right. Wraps around, skips hidden ones, selects the text of the one focused and
+     *        scrolls it into view (in the AKScroll it's in).
+     *
+     * What Tab and Shift+Tab do in a form: windows and dialogs call it from their keyboardKeyEvent().
+     *
+     * @return false if no field under @p root is being edited (nothing changed).
+     */
+    static bool FocusNext(AKNode *root, bool backwards = false) noexcept;
+
     /* ----------------------------------- Selection ----------------------------------- */
 
     /**
