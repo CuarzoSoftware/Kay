@@ -59,25 +59,29 @@ AKNode::~AKNode()
 
 bool AKNode::damageTargets() noexcept
 {
-    if (!visible())
-        return false;
+    // What each target showed of it in its last frame (prevSceneClip: clipped by its clipper parents,
+    // minus what opaque nodes covered, empty if it wasn't shown), whether it's visible now or not:
+    // e.g. hidden and taken out of the scene before the next frame, which then can't compare it.
+    // Its background effects (e.g. a shadow past its bounds) the same way, with their own clips
+    bool damaged { false };
 
     for (auto *bg : m_backgroundEffects)
-        bg->damageTargets();
+        damaged |= bg->damageTargets();
 
     if (!caps().has(RenderableBit))
-        return true;
+        return damaged;
 
     for (auto &t : m_targets)
     {
-        if (m_intersectedTargets.contains(t.first))
-        {
-            t.second.target->m_damage.op(t.second.prevSceneRect, SkRegion::kUnion_Op);
-            t.first->markDirty();
-        }
+        if (!t.second.target || t.second.prevSceneClip.isEmpty())
+            continue;
+
+        t.second.target->m_damage.op(t.second.prevSceneClip, SkRegion::kUnion_Op);
+        t.second.target->markDirty();
+        damaged = true;
     }
 
-    return true;
+    return damaged;
 }
 
 void AKNode::damageTargetsAndPropagate() noexcept
@@ -206,9 +210,14 @@ void AKNode::setScene(AKScene *scene) noexcept
     if (m_scene == scene)
         return;
 
-    // Leaving its scene (or moving to another one).
+    // Leaving its scene (or moving to another one): what it showed (descendants and background
+    // effects included) is repainted, before forgetTargetsState() empties their clips, whatever
+    // the caller (setParent(), insertBefore(), AKScene::setRoot()...)
     if (m_scene)
+    {
+        damageTargetsAndPropagate();
         forgetTargetsState();
+    }
 
     if (m_scene)
         m_scene->m_treeChanged = true;
