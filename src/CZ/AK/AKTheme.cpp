@@ -55,6 +55,7 @@ CZ::AKTheme::AKTheme() noexcept
             SkFontStyle::Slant::kUpright_Slant));
 
     iconFont = AKIconFont::Make("Material Icons Round", AKFontsDir() / "MaterialIconsRound-Regular.codepoints");
+    iconFont->setFontFile(AKFontsDir() / "MaterialIconsRound-Regular.otf");
 
     RRect9Patch.setFactory([this](Int32 radTL, Int32 radTR, Int32 radBR, Int32 radBL, Int32 scale, SkColor backgroundColor, Int32 strokeWidth, SkColor strokeColor) -> std::shared_ptr<AKAsset::RRect9Patch>
     {

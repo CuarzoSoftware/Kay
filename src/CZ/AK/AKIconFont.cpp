@@ -86,7 +86,12 @@ std::shared_ptr<RImage> AKIconFont::getIconByUTF8(const std::string &utf8, UInt3
     if (!m_assetBroker)
         return {};
 
-    auto image { m_assetBroker->generate({ ABGenerators::Glyph, { Int64(size) }, { m_fontFamily, utf8 } }) };
+    std::vector<std::string> strings { m_fontFamily, utf8 };
+
+    if (!m_fontFile.empty())
+        strings.push_back(m_fontFile.string());
+
+    auto image { m_assetBroker->generate({ ABGenerators::Glyph, { Int64(size) }, std::move(strings) }) };
 
     if (!image)
     {
@@ -96,6 +101,15 @@ std::shared_ptr<RImage> AKIconFont::getIconByUTF8(const std::string &utf8, UInt3
 
     m_cache[utf8][size] = image;
     return image;
+}
+
+void AKIconFont::setFontFile(const std::filesystem::path &fontFile) noexcept
+{
+    if (m_fontFile == fontFile)
+        return;
+
+    m_fontFile = fontFile;
+    m_cache.clear(); // Drawn with the other font
 }
 
 bool AKIconFont::hasIconName(const std::string &iconName) const noexcept

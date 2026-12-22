@@ -70,6 +70,20 @@ public:
      */
     std::shared_ptr<RImage> getIconByUTF8(const std::string &utf8, UInt32 size) noexcept;
 
+    /**
+     * @brief Sets the font's file, so only that font draws the icons.
+     *
+     * Without it the font is looked up by its family name (fontconfig), and characters it lacks are
+     * drawn by a fallback font. Icon fonts use Unicode's Private Use Area, where other installed
+     * fonts (e.g. Nerd Fonts) have glyphs of their own: they could replace the icons.
+     *
+     * @param fontFile The font's file (e.g. a `.otf`), empty to look it up by its family name again.
+     */
+    void setFontFile(const std::filesystem::path &fontFile) noexcept;
+
+    /** @brief The font's file set with setFontFile(), empty if the font is looked up by its family name. */
+    const std::filesystem::path &fontFile() const noexcept { return m_fontFile; }
+
     /** @brief Indicates whether the codepoint map was successfully loaded (required by getIconByName() and hasIconName()). */
     bool hasCodepointMap() const noexcept { return m_codepoints != std::nullopt; }
 
@@ -111,6 +125,7 @@ private:
     std::optional<std::unordered_map<std::string, std::string>> m_codepoints;
     std::string m_fontFamily;
     std::shared_ptr<ABCore> m_assetBroker; // Draws the glyphs (shared with other apps)
+    std::filesystem::path m_fontFile;
     AKIconFont() noexcept = default;
 };
 
