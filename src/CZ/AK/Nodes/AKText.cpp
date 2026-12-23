@@ -146,6 +146,19 @@ bool AKText::setLineHeight(SkScalar lineHeight) noexcept
 void AKText::applyStyleChange(Change change) noexcept
 {
     addChange(change);
+
+    /* A color never changes the text's size: its width is left alone, it may be one set from outside
+     * (e.g. narrower, see setTruncates()) that nobody sets again when the color scheme changes. */
+    if (change == CHColor)
+    {
+        if (!m_text.empty())
+        {
+            updateParagraph();
+            addDamage(AK_IRECT_INF);
+        }
+        return;
+    }
+
     updateDimensions();
 }
 

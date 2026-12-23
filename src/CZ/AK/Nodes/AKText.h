@@ -115,7 +115,8 @@ public:
      *        than its text (e.g. a title in a toolbar, a name in a list's column).
      *
      * Its width is still the text's, so it needs to be allowed to shrink (e.g. a flex shrink in a
-     * row): the text is cut at the width it's laid out at. Off by default.
+     * row) or a max width: the text is cut at the width it's laid out at. A width set on its layout
+     * only lasts until the text or its style (but not its color) changes. Off by default.
      */
     void setTruncates(bool truncates) noexcept;
     bool truncates() const noexcept { return m_truncates; }
