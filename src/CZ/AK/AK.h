@@ -101,6 +101,7 @@ namespace CZ
     class AKColorSwatch; /* A color to choose */
     class AKPopUpButton;
     class AKCheckBox;
+    class AKRadioButton; /* One of a set of choices */
     class AKSegmentedControl;
     class AKLevelIndicator;
     class AKLevelMeter; /* Audio levels in dB, with their peaks */
