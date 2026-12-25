@@ -103,6 +103,7 @@ namespace CZ
     class AKCheckBox;
     class AKRadioButton; /* One of a set of choices */
     class AKSegmentedControl;
+    class AKProgressBar; /* How much of a task is done */
     class AKLevelIndicator;
     class AKLevelMeter; /* Audio levels in dB, with their peaks */
     class AKNumberField; /* A text field with a stepper */
