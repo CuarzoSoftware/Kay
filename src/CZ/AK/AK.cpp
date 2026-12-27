@@ -36,6 +36,11 @@ AKPointer &CZ::akPointer() noexcept
     return AKApp::Get()->pointer();
 }
 
+AKTablet &CZ::akTablet() noexcept
+{
+    return AKApp::Get()->tablet();
+}
+
 const std::filesystem::path &CZ::AKAssetsDir() noexcept
 {
     static const std::filesystem::path AssetsDir { CZ_KAY_ASSETS_DIR };

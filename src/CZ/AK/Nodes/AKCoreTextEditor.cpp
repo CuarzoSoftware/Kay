@@ -1541,8 +1541,21 @@ bool AKCoreTextEditor::eventFilter(const CZEvent &event, CZObject &target) noexc
     auto app { AKApp::Get() };
 
     // A press outside (see setFocusArea()), or on another surface, drops the focus
-    if (hasKeyboardFocus() && &target == app.get() && event.type() == CZEvent::Type::PointerButton &&
-        static_cast<const CZPointerButtonEvent&>(event).pressed && scene())
+    const auto isPress { [&event]() {
+        switch (event.type())
+        {
+        case CZEvent::Type::PointerButton:
+            return static_cast<const CZPointerButtonEvent&>(event).pressed;
+        case CZEvent::Type::TabletToolTip:
+            return static_cast<const CZTabletToolTipEvent&>(event).down;
+        case CZEvent::Type::TabletToolButton:
+            return static_cast<const CZTabletToolButtonEvent&>(event).pressed;
+        default:
+            return false;
+        }
+    } };
+
+    if (hasKeyboardFocus() && &target == app.get() && isPress() && scene())
     {
         const AKNode *at { app->pointer().focus() == scene() ? scene()->pointerFocus() : nullptr };
         const auto in { [at](AKNode *area){ return at && area && (at == area || at->isSubchildOf(area)); } };

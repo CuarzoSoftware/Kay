@@ -15,7 +15,7 @@ AKApp (singleton)
  │         │    ├── AKButton
  │         │    └── AKText
  │         └── ...
- └── AKPointer / AKKeyboard (input state & focus)
+ └── AKPointer / AKTablet / AKKeyboard (input state & focus)
 ```
 
 ## AKApp
@@ -24,7 +24,7 @@ AKApp is a per-process singleton created with AKApp::GetOrMake(). It requires a 
 
 It provides:
 
-- AKApp::pointer() and AKApp::keyboard(): global input state, focus tracking and event history.
+- AKApp::pointer(), AKApp::tablet() and AKApp::keyboard(): global input state, focus tracking and event history.
 - AKApp::fontManager() and AKApp::fontCollection(): Skia font services used by text nodes.
 - Event dispatching: input events are typically sent to the AKApp, which forwards them to the focused AKScene (see @ref events_page "Event System").
 

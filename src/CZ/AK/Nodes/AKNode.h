@@ -518,7 +518,7 @@ public:
     SkPoint pointerPos() const noexcept;
 
     /**
-     * @brief Keeps the pointer events coming to this node while dragging, wherever the pointer
+     * @brief Keeps the pointer (and tablet tool) events coming to this node while dragging, wherever the pointer
      *        goes (false: releases it, if it has it). See AKScene::setPointerGrab().
      */
     void grabPointer(bool grab) noexcept;
@@ -767,6 +767,53 @@ protected:
     virtual void pointerScrollEvent(const CZPointerScrollEvent &event);
     /** @brief The pointer left the node. */
     virtual void pointerLeaveEvent(const CZPointerLeaveEvent &event);
+
+    /**
+     * @name Tablet Tools
+     *
+     * Events of the tools of a graphics tablet, e.g. a pen (see AKTablet). CZInputEvent::pen has the
+     * complete state of the tool: its pressure, tilt, etc.
+     *
+     * The default handlers treat the tool as a pointer: they send the node the pointer event that does
+     * the same, with the same serial, time and @ref CZInputEvent::pen "pen". So nodes that only handle
+     * pointer events work with a tablet too, and can even get the pressure in pointerMoveEvent() (but
+     * not its changes while the tool stays still).
+     *
+     * Override them to treat a pen differently from the mouse. Then:
+     *
+     * - Don't call the base class' handler out of habit: it means "also treat it as a pointer". A
+     *   canvas that handles both would draw each stroke twice.
+     * - Override tabletMoveEvent(), tabletTipEvent() and tabletButtonEvent() together, otherwise the
+     *   presses of one kind are mixed with the moves of the other. tabletEnterEvent() and
+     *   tabletLeaveEvent() can usually be left as they are, which keeps the hover looks.
+     *
+     * The parents get the events as well, and convert their own: a node handling them doesn't change
+     * what its parents get.
+     *
+     * @{
+     */
+
+    /** @brief The tool is over the node now (see hasPointerFocus()). By default, pointerEnterEvent(). */
+    virtual void tabletEnterEvent(const CZTabletToolEnterEvent &event);
+    /**
+     * @brief The tool moved, or any other of its axes changed, while over the node.
+     *
+     * By default, pointerMoveEvent() if it moved and pointerScrollEvent() if its wheel turned.
+     */
+    virtual void tabletMoveEvent(const CZTabletToolMoveEvent &event);
+    /** @brief The tip touched the tablet or was lifted. By default, pointerButtonEvent() with the left button. */
+    virtual void tabletTipEvent(const CZTabletToolTipEvent &event);
+    /**
+     * @brief A button of the tool was pressed or released.
+     *
+     * By default, pointerButtonEvent() with CZTabletToolButtonEvent::PointerButton().
+     */
+    virtual void tabletButtonEvent(const CZTabletToolButtonEvent &event);
+    /** @brief The tool isn't over the node anymore. By default, pointerLeaveEvent(). */
+    virtual void tabletLeaveEvent(const CZTabletToolLeaveEvent &event);
+
+    /** @} */
+
     /** @brief The node gained keyboard focus (see setKeyboardFocus()). */
     virtual void keyboardEnterEvent(const CZKeyboardEnterEvent &event);
     /** @brief A key was pressed/released while the node has keyboard focus. */
@@ -828,6 +875,7 @@ private:
     };
 
     AKNode(AKNode *parent = nullptr) noexcept;
+    void sendAsPointer(const CZInputEvent &tabletEvent, const CZInputEvent &pointerEvent) noexcept;
     AKNode *closestClipperParent() const noexcept;
     void setScene(AKScene *scene) noexcept;
     void propagateScene(AKScene *scene) noexcept;

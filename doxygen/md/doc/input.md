@@ -34,6 +34,62 @@ Each scene manages and exposes information about its currently focused nodes.
 
 > ⚠️ Note: Events received by `AKNodes` might not directly match the ones originally sent. For example, `AKScene` may synthesize its own enter/leave events for nodes internally.
 
+## Tablet Events
+
+The tools of a graphics tablet (e.g. a pen) follow the **same focus model** as the pointer: send a `CZTabletToolEnterEvent` to an `AKScene` to focus it, and then the rest (`CZTabletToolMoveEvent`, `CZTabletToolTipEvent`, `CZTabletToolButtonEvent` and `CZTabletToolLeaveEvent`) to `AKApp`. A `CZTabletToolProximityEvent`, also sent to `AKApp`, tells that a tool came near the tablet or was moved away. In **Marco** all of this is already done.
+
+`CZInputEvent::pen` has the complete state of the tool: pressure, tilt, etc. `AKApp::tablet()` keeps the current tool, the focused scene and the event history.
+
+There is a **single cursor**: while a tool is over a scene, `AKPointer::pos()`, `AKPointer::focus()`, `AKScene::pointerFocus()` and `AKScene::pointerGrab()` are the tool's too, and pointer events are ignored.
+
+Nodes get tablet events in their own handlers, whose default implementation **treats the tool as a pointer**, so nodes that only handle pointer events work with a pen too:
+
+| Handler | Default |
+|---|---|
+| `AKNode::tabletEnterEvent()` | `AKNode::pointerEnterEvent()` |
+| `AKNode::tabletMoveEvent()` | `AKNode::pointerMoveEvent()` if it moved, `AKNode::pointerScrollEvent()` if its wheel turned |
+| `AKNode::tabletTipEvent()` | `AKNode::pointerButtonEvent()` with the left button |
+| `AKNode::tabletButtonEvent()` | `AKNode::pointerButtonEvent()` with the right or middle button |
+| `AKNode::tabletLeaveEvent()` | `AKNode::pointerLeaveEvent()` |
+
+Those pointer events keep `pen`, so a simple canvas needs a single handler:
+
+```cpp
+void Canvas::pointerMoveEvent(const CZPointerMoveEvent &e)
+{
+    stroke(e.pos, e.pen ? e.pen->pressure : 1.f);
+}
+```
+
+Override the tablet handlers to get every change (e.g. of the pressure alone), or to treat a pen differently from the mouse. Don't call the base implementation then: it means "also treat it as a pointer".
+
+> ⚠️ Note: Event filters installed on `AKApp` or on an `AKScene` see the tablet events, not the pointer events made from them. Those installed on a node see both.
+
+### Pads
+
+The buttons, rings, strips and dials of a tablet (`CZTabletPadEvent`) work like keyboard shortcuts: they are sent to `AKApp` and go to the **node with keyboard focus** and its parents, even with the pen away from the tablet. There are no dedicated handlers, nodes and windows handle them in their `event()`:
+
+```cpp
+bool Canvas::event(const CZEvent &e) noexcept
+{
+    if (e.type() == CZEvent::Type::TabletPadRing)
+    {
+        const auto &ring { static_cast<const CZTabletPadRingEvent&>(e) };
+
+        if (!ring.stopped)
+            setBrushAngle(ring.degrees);
+
+        return true;
+    }
+
+    return AKNode::event(e);
+}
+```
+
+If no node has keyboard focus only the scene gets them, so use an event filter on it (or on `AKApp`) for app-wide shortcuts. The release of a button always goes to the node that got its press, also if the focus changed meanwhile.
+
+`CZInputDevice::padInfo` of the event's `device` tells how many controls the pad has and how they are grouped. Groups may have **modes**: `CZTabletPadEvent::mode` is the current one, and a `CZTabletPadModeEvent` tells when it changes.
+
 ## Keyboard Events
 
 Keyboard events follow the **same focus model** as pointer events. However, a `CZKeymap` is required to fill fields such as the **key symbol** and the UTF-8 character produced via a **compose table**.
@@ -57,4 +113,4 @@ As explained earlier, `AKScene` is responsible for managing node focus and dispa
 ## Event History
 
 `AKApp` maintains a history of all received events.
-See `AKApp::pointer()` and `AKApp::keyboard()` for more details.
+See `AKApp::pointer()`, `AKApp::tablet()` and `AKApp::keyboard()` for more details.

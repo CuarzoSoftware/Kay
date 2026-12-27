@@ -709,7 +709,8 @@ void AKNode::grabPointer(bool grab) noexcept
 
 bool AKNode::hasPointerFocus() const noexcept
 {
-    return scene() && (scene()->pointerFocus() == this || scene()->pointerFocus()->isSubchildOf(this));
+    const AKNode *focus { scene() ? scene()->pointerFocus() : nullptr };
+    return focus && (focus == this || focus->isSubchildOf(this));
 }
 
 void AKNode::setKeyboardFocus(bool set) noexcept
@@ -891,6 +892,31 @@ bool AKNode::event(const CZEvent &event) noexcept
         if (!event.isAccepted())
             return false;
         break;
+    case CZEvent::Type::TabletToolEnter:
+        tabletEnterEvent((const CZTabletToolEnterEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TabletToolMove:
+        tabletMoveEvent((const CZTabletToolMoveEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TabletToolTip:
+        tabletTipEvent((const CZTabletToolTipEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TabletToolButton:
+        tabletButtonEvent((const CZTabletToolButtonEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TabletToolLeave:
+        tabletLeaveEvent((const CZTabletToolLeaveEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
     case CZEvent::Type::KeyboardEnter:
         keyboardEnterEvent((const CZKeyboardEnterEvent&)event);
         if (!event.isAccepted())
@@ -962,6 +988,91 @@ void AKNode::pointerScrollEvent(const CZPointerScrollEvent &event)
 void AKNode::pointerLeaveEvent(const CZPointerLeaveEvent &event)
 {
     ((const CZEvent&)event).ignore();
+}
+
+// The pointer event that does the same as a tablet tool's
+template <class T>
+static T PointerEventFrom(const CZInputEvent &e) noexcept
+{
+    T event {};
+    event.device = e.device;
+    event.pen = e.pen;
+    event.serial = e.serial;
+    event.userData = e.userData;
+    event.ms = e.ms;
+    event.us = e.us;
+    return event;
+}
+
+/* Sent instead of calling the handler: event filters see it, e.g. MToplevel's one on its root node,
+ * which moves and resizes the window. */
+void AKNode::sendAsPointer(const CZInputEvent &tabletEvent, const CZInputEvent &pointerEvent) noexcept
+{
+    CZCore::Get()->sendEvent(pointerEvent, *this);
+
+    if (!pointerEvent.isAccepted())
+        tabletEvent.ignore();
+}
+
+void AKNode::tabletEnterEvent(const CZTabletToolEnterEvent &event)
+{
+    auto e { PointerEventFrom<CZPointerEnterEvent>(event) };
+    e.pos = event.pos;
+    sendAsPointer(event, e);
+}
+
+void AKNode::tabletMoveEvent(const CZTabletToolMoveEvent &event)
+{
+    const auto &pen { event.pen };
+    const bool scrolled { pen && pen->changedAxes.has(CZTabletToolSample::Wheel) && pen->wheelDegrees != 0.f };
+    const bool moved { !pen || pen->changedAxes.has(CZTabletToolSample::Position) };
+
+    if (!scrolled && !moved)
+    {
+        static_cast<const CZEvent&>(event).ignore();
+        return;
+    }
+
+    // Either may destroy the node
+    CZWeak<AKNode> self { this };
+
+    if (moved)
+    {
+        auto e { PointerEventFrom<CZPointerMoveEvent>(event) };
+        e.pos = event.pos;
+        sendAsPointer(event, e);
+    }
+
+    if (scrolled && self)
+    {
+        auto e { PointerEventFrom<CZPointerScrollEvent>(event) };
+        e.source = CZPointerScrollEvent::Wheel;
+        e.hasY = true;
+        e.axes.fY = pen->wheelDegrees;
+        e.axesDiscrete.fY = pen->wheelClicks * 120;
+        sendAsPointer(event, e);
+    }
+}
+
+void AKNode::tabletTipEvent(const CZTabletToolTipEvent &event)
+{
+    auto e { PointerEventFrom<CZPointerButtonEvent>(event) };
+    e.button = BTN_LEFT;
+    e.pressed = event.down;
+    sendAsPointer(event, e);
+}
+
+void AKNode::tabletButtonEvent(const CZTabletToolButtonEvent &event)
+{
+    auto e { PointerEventFrom<CZPointerButtonEvent>(event) };
+    e.button = CZTabletToolButtonEvent::PointerButton(event.button);
+    e.pressed = event.pressed;
+    sendAsPointer(event, e);
+}
+
+void AKNode::tabletLeaveEvent(const CZTabletToolLeaveEvent &event)
+{
+    sendAsPointer(event, PointerEventFrom<CZPointerLeaveEvent>(event));
 }
 
 void AKNode::keyboardEnterEvent(const CZKeyboardEnterEvent &event)

@@ -123,6 +123,7 @@ namespace CZ
 
     class AKKeyboard;
     class AKPointer;
+    class AKTablet;
     class AKKineticScroller; /* Kinetic scrolling (momentum, rubber band) for views that scroll themselves */
 
     /************ EVENTS *************/
@@ -168,6 +169,12 @@ namespace CZ
      * @ingroup AKInput
      */
     AKKeyboard &akKeyboard() noexcept;
+
+    /**
+     * @brief Returns the graphics tablet state of the current AKApp (see AKApp::tablet()).
+     * @ingroup AKInput
+     */
+    AKTablet &akTablet() noexcept;
 
     /**
      * @brief Directory containing Kay's bundled assets (e.g. icon fonts).

@@ -8,6 +8,7 @@
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
 #include <CZ/Core/Events/CZPointerScrollEvent.h>
+#include <unordered_set>
 
 /**
  * @brief Global pointer state.
@@ -24,6 +25,8 @@ public:
 
     /**
      *  @brief Most recent pointer events handled by Kay.
+     *
+     *  Those of tablet tools are in AKTablet::history().
      */
     struct EventHistory
     {
@@ -51,9 +54,10 @@ public:
     /**
      * @brief Returns the current cursor position in world coordinates.
      *
-     * This value reflects the position from the most recent pointer enter or move event.
+     * This value reflects the position from the most recent pointer enter or move event, or that of
+     * the tablet tool (e.g. a pen) while it's over a scene (see AKTablet).
      */
-    SkPoint pos() const noexcept { return history().move.pos; }
+    SkPoint pos() const noexcept { return m_pos; }
 
 
     // TODO: Add pressed buttons
@@ -63,7 +67,8 @@ public:
      *
      * @note In the context of Marco, a scene can be thought of as a window.
      *
-     * This represents the last scene that received a CZPointerEnterEvent.
+     * This represents the last scene that received a CZPointerEnterEvent, or the one under the
+     * tablet tool (e.g. a pen), if any (see AKTablet::focus()).
      * Scenes that are not focused will ignore pointer events.
      * Each scene provides information about its focused nodes.
      *
@@ -83,6 +88,8 @@ private:
     friend class AKApp;
     friend class AKScene;
     CZWeak<AKScene> m_focus;
+    SkPoint m_pos { 0.f, 0.f };
+    std::unordered_set<UInt32> m_pressed; // Buttons pressed on m_focus
     EventHistory m_history {};
 };
 

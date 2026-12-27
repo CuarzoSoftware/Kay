@@ -63,6 +63,20 @@ static void EnqueueAndPropagateToParent(const CZEvent &event, AKNode *from, AKNo
     }
 }
 
+// Another event at the same moment, from the same device
+template <class T>
+static T MakeFrom(const CZInputEvent &e) noexcept
+{
+    T event {};
+    event.device = e.device;
+    event.pen = e.pen;
+    event.serial = e.serial;
+    event.userData = e.userData;
+    event.ms = e.ms;
+    event.us = e.us;
+    return event;
+}
+
 static void EnqueueAndPropagateToChildren(std::shared_ptr<CZCore> core, std::shared_ptr<CZEvent> event, AKNode *root) noexcept
 {
     core->postEvent(event, *root);
@@ -138,7 +152,9 @@ AKScene::~AKScene()
 
     CZSafeEventQueue queue;
 
-    if (app->pointer().focus() == this)
+    if (app->tablet().focus() == this)
+        queue.addEvent(std::make_shared<CZTabletToolLeaveEvent>(MakeFrom<CZTabletToolLeaveEvent>(app->tablet().history().move)), *app);
+    else if (app->pointer().focus() == this)
         queue.addEvent(std::make_shared<CZPointerLeaveEvent>(), *app);
 
     if (app->keyboard().focus() == this)
@@ -1170,11 +1186,7 @@ bool AKScene::event(const CZEvent &event) noexcept
         pointerMoveEvent((const CZPointerMoveEvent&)event);
         break;
     case CZEvent::Type::PointerButton:
-        pointerButtonEvent((const CZPointerButtonEvent&)event);
-        break;
     case CZEvent::Type::PointerScroll:
-        pointerScrollEvent((const CZPointerScrollEvent&)event);
-        break;
     case CZEvent::Type::PointerSwipeBegin:
     case CZEvent::Type::PointerSwipeUpdate:
     case CZEvent::Type::PointerSwipeEnd:
@@ -1183,11 +1195,33 @@ bool AKScene::event(const CZEvent &event) noexcept
     case CZEvent::Type::PointerPinchEnd:
     case CZEvent::Type::PointerHoldBegin:
     case CZEvent::Type::PointerHoldEnd:
-        // Touchpad gestures: to the node under the pointer (or grabbing it) and its parents, like
+        // Also touchpad gestures: to the node under the pointer (or grabbing it) and its parents, like
         // scrolls. Nodes handle them in their event() (e.g. a pinch zooming a picture)
         if (AKApp::Get()->pointer().focus() == this)
-            if (auto *target { pointerGrab() ? pointerGrab() : pointerFocus() })
-                EnqueueAndPropagateToParent(event, target, nullptr, false);
+            dispatchToFocus(event);
+        break;
+    case CZEvent::Type::TabletToolEnter:
+        tabletEnterEvent((const CZTabletToolEnterEvent&)event);
+        break;
+    case CZEvent::Type::TabletToolMove:
+        tabletMoveEvent((const CZTabletToolMoveEvent&)event);
+        break;
+    case CZEvent::Type::TabletToolLeave:
+        tabletLeaveEvent((const CZTabletToolLeaveEvent&)event);
+        break;
+    case CZEvent::Type::TabletToolTip:
+    case CZEvent::Type::TabletToolButton:
+        if (AKApp::Get()->tablet().focus() == this)
+            dispatchToFocus(event);
+        break;
+    case CZEvent::Type::TabletPadButton:
+    case CZEvent::Type::TabletPadRing:
+    case CZEvent::Type::TabletPadStrip:
+    case CZEvent::Type::TabletPadDial:
+    case CZEvent::Type::TabletPadMode:
+        // To the node with keyboard focus and its parents, or to the one that got the press (see AKApp).
+        // Nodes handle them in their event()
+        EnqueueAndPropagateToParent(event, AKApp::Get()->tablet().m_padTarget, nullptr, false);
         break;
     case CZEvent::Type::KeyboardKey:
         keyboardKeyEvent((const CZKeyboardKeyEvent&)event);
@@ -1223,13 +1257,35 @@ void AKScene::setPointerGrab(AKNode *node) noexcept
     if (isSubScene() || (node && node->scene() != this))
         return;
 
+    auto app { AKApp::Get() };
     const bool released { !node && m_win->pointerGrab };
     m_win->pointerGrab.reset(node);
 
     // Released: the node under the pointer gets it again (its cursor, hover states), without
     // waiting for the pointer to move
-    if (released && AKApp::Get()->pointer().focus() == this)
-        pointerMoveEvent(AKApp::Get()->pointer().history().move);
+    if (!released || app->pointer().focus() != this)
+        return;
+
+    if (app->tablet().focus() == this)
+    {
+        // Only where it is: what else changed (e.g. its wheel) was already told
+        CZTabletToolMoveEvent move { app->tablet().history().move };
+
+        if (move.pen)
+        {
+            auto pen { std::make_shared<CZTabletToolSample>(*move.pen) };
+            pen->changedAxes = CZTabletToolSample::Position;
+            pen->delta.set(0.f, 0.f);
+            pen->wheelDegrees = 0.f;
+            pen->wheelClicks = 0;
+            pen->tipDown = app->tablet().isDown();
+            move.pen = std::move(pen);
+        }
+
+        tabletMoveEvent(move);
+    }
+    else
+        pointerMoveEvent(app->pointer().history().move);
 }
 
 AKNode *AKScene::pointerGrab() const noexcept
@@ -1256,142 +1312,173 @@ AKNode *AKScene::keyboardFocus() const noexcept
     return m_win->keyboardFocus;
 }
 
+template <class Enter, class Leave, class Move>
+void AKScene::dispatchMove(const Move &e) noexcept
+{
+    if (pointerGrab())
+    {
+        EnqueueAndPropagateToParent(e, pointerGrab(), nullptr, false);
+        return;
+    }
+
+    const Leave leave { MakeFrom<Leave>(e) };
+    Enter enter { MakeFrom<Enter>(e) };
+    enter.pos = e.pos;
+
+    auto *prev { pointerFocus() };
+    m_win->pointerFocus.reset(nodeAt(e.pos));
+
+    if (m_win->pointerFocus)
+    {
+        if (prev)
+        {
+            if (prev == m_win->pointerFocus)
+            {
+                EnqueueAndPropagateToParent(e, prev, nullptr, false);
+            }
+            else if (prev->isSubchildOf(m_win->pointerFocus))
+            {
+                EnqueueAndPropagateToParent(leave, prev, m_win->pointerFocus, false);
+                EnqueueAndPropagateToParent(e, m_win->pointerFocus, nullptr, false);
+            }
+            else if (m_win->pointerFocus->isSubchildOf(prev))
+            {
+                EnqueueAndPropagateToParent(enter, m_win->pointerFocus, prev, false);
+                EnqueueAndPropagateToParent(e, prev, nullptr, false);
+            }
+            else
+            {
+                EnqueueAndPropagateToParent(leave, prev, nullptr, false);
+                EnqueueAndPropagateToParent(enter, m_win->pointerFocus, nullptr, false);
+            }
+        }
+        else
+        {
+            EnqueueAndPropagateToParent(enter, m_win->pointerFocus, nullptr, false);
+        }
+    }
+    else if (prev)
+    {
+        EnqueueAndPropagateToParent(leave, prev, nullptr, false);
+    }
+}
+
+void AKScene::dispatchToFocus(const CZEvent &e) noexcept
+{
+    if (auto *target { pointerGrab() ? pointerGrab() : pointerFocus() })
+        EnqueueAndPropagateToParent(e, target, nullptr, false);
+}
+
+void AKScene::dispatchLeave(const CZEvent &e) noexcept
+{
+    // The one grabbing it too if the focused one is gone (e.g. a cell scrolled out of view)
+    AKNode *target { pointerFocus() ? pointerFocus() : pointerGrab() };
+
+    if (!target)
+        return;
+
+    EnqueueAndPropagateToParent(e, target, nullptr, false);
+    m_win->pointerFocus.reset();
+}
+
 void AKScene::pointerEnterEvent(const CZPointerEnterEvent &e) noexcept
 {
     auto app { AKApp::Get() };
 
+    // A tablet tool has the cursor
+    if (app->tablet().focus())
+        return;
+
     if (!app->pointer().focus())
     {
-        auto self { m_self.lock() };
         app->pointer().m_history.enter = e;
         app->pointer().m_history.move.pos = e.pos;
+        app->pointer().m_pos = e.pos;
         app->pointer().m_focus.reset(this);
         app->pointer().onFocusChanged.notify();
     }
 
-    CZPointerMoveEvent move {};
+    CZPointerMoveEvent move { MakeFrom<CZPointerMoveEvent>(e) };
     move.pos = e.pos;
-    move.device = e.device;
-    move.serial = e.serial;
-    move.userData = e.userData;
-    move.ms = e.ms;
-    move.us = e.us;
     pointerMoveEvent(move);
 }
 
 void AKScene::pointerMoveEvent(const CZPointerMoveEvent &e) noexcept
 {
-    auto app { AKApp::Get() };
-
-    if (app->pointer().focus() != this)
-        return;
-
-    CZPointerLeaveEvent leave {};
-    CZPointerEnterEvent enter {};
-    enter.pos = e.pos;
-    enter.device = leave.device = e.device;
-    enter.serial = leave.serial = e.serial;
-    enter.userData = leave.userData = e.userData;
-    enter.ms = leave.ms = e.ms;
-    enter.us = leave.us = e.us;
-
-    if (pointerGrab())
-    {
-        EnqueueAndPropagateToParent(e, pointerGrab(), nullptr, false);
-    }
-    else
-    {
-        auto *prev { pointerFocus() };
-        m_win->pointerFocus.reset(nodeAt(app->pointer().pos()));
-
-        if (m_win->pointerFocus)
-        {
-            if (prev)
-            {
-                if (prev == m_win->pointerFocus)
-                {
-                    EnqueueAndPropagateToParent(e, prev, nullptr, false);
-                }
-                else if (prev->isSubchildOf(m_win->pointerFocus))
-                {
-                    EnqueueAndPropagateToParent(leave, prev, m_win->pointerFocus, false);
-                    EnqueueAndPropagateToParent(e, m_win->pointerFocus, nullptr, false);
-                }
-                else if (m_win->pointerFocus->isSubchildOf(prev))
-                {
-                    EnqueueAndPropagateToParent(enter, m_win->pointerFocus, prev, false);
-                    EnqueueAndPropagateToParent(e, prev, nullptr, false);
-                }
-                else
-                {
-                    EnqueueAndPropagateToParent(leave, prev, nullptr, false);
-                    EnqueueAndPropagateToParent(enter, m_win->pointerFocus, nullptr, false);
-                }
-            }
-            else
-            {
-                EnqueueAndPropagateToParent(enter, m_win->pointerFocus, nullptr, false);
-            }
-        }
-        else if (prev)
-        {
-            EnqueueAndPropagateToParent(leave, prev, nullptr, false);
-        }
-    }
-}
-
-void AKScene::pointerButtonEvent(const CZPointerButtonEvent &e) noexcept
-{
-    auto app { AKApp::Get() };
-
-    if (app->pointer().focus() != this)
-        return;
-
-    auto *target { pointerGrab() };
-
-    if (!target)
-        target = pointerFocus();
-
-    if (!target)
-        return;
-
-    EnqueueAndPropagateToParent(e, target, nullptr, false);
-}
-
-void AKScene::pointerScrollEvent(const CZPointerScrollEvent &e) noexcept
-{
-    auto app { AKApp::Get() };
-
-    if (app->pointer().focus() != this)
-        return;
-
-    auto *target { pointerGrab() };
-
-    if (!target)
-        target = pointerFocus();
-
-    if (!target)
-        return;
-
-    EnqueueAndPropagateToParent(e, target, nullptr, false);
+    if (AKApp::Get()->pointer().focus() == this)
+        dispatchMove<CZPointerEnterEvent, CZPointerLeaveEvent>(e);
 }
 
 void AKScene::pointerLeaveEvent(const CZPointerLeaveEvent &e) noexcept
 {
     auto app { AKApp::Get() };
 
-    if (app->pointer().focus() != this)
+    if (app->pointer().focus() != this || app->tablet().focus())
         return;
 
-    auto self { m_self.lock() };
+    app->pointer().m_pressed.clear();
     app->pointer().m_focus.reset();
     app->pointer().onFocusChanged.notify();
+    dispatchLeave(e);
+}
 
-    if (!pointerFocus())
+void AKScene::tabletEnterEvent(const CZTabletToolEnterEvent &e) noexcept
+{
+    auto app { AKApp::Get() };
+
+    if (app->tablet().focus() && app->tablet().focus() != this)
         return;
 
-    EnqueueAndPropagateToParent(e, pointerFocus(), nullptr, false);
-    m_win->pointerFocus.reset();
+    if (!app->tablet().focus())
+    {
+        // The tool takes the cursor from the mouse. What it pressed there still gets its release
+        // (see AKApp::pointerEvent())
+        if (AKScene *prev { app->pointer().focus() })
+        {
+            const auto pressed { prev == this ? app->pointer().m_pressed : std::unordered_set<UInt32>() };
+            prev->pointerLeaveEvent(MakeFrom<CZPointerLeaveEvent>(e));
+            app->pointer().m_pressed = pressed;
+        }
+
+        app->tablet().m_history.enter = e;
+        app->tablet().m_pos = app->pointer().m_pos = e.pos;
+        app->tablet().m_isDown = false;
+        app->tablet().m_focus.reset(this);
+        app->pointer().m_focus.reset(this);
+
+        if (e.pen)
+            app->tablet().setTool(e.pen->tool);
+
+        app->tablet().onFocusChanged.notify();
+        app->pointer().onFocusChanged.notify();
+    }
+
+    CZTabletToolMoveEvent move { MakeFrom<CZTabletToolMoveEvent>(e) };
+    move.pos = e.pos;
+    app->tablet().m_history.move = move;
+    tabletMoveEvent(move);
+}
+
+void AKScene::tabletMoveEvent(const CZTabletToolMoveEvent &e) noexcept
+{
+    if (AKApp::Get()->tablet().focus() == this)
+        dispatchMove<CZTabletToolEnterEvent, CZTabletToolLeaveEvent>(e);
+}
+
+void AKScene::tabletLeaveEvent(const CZTabletToolLeaveEvent &e) noexcept
+{
+    auto app { AKApp::Get() };
+
+    if (app->tablet().focus() != this)
+        return;
+
+    app->tablet().m_isDown = false;
+    app->tablet().m_focus.reset();
+    app->pointer().m_pressed.clear();
+    app->pointer().m_focus.reset();
+    app->tablet().onFocusChanged.notify();
+    app->pointer().onFocusChanged.notify();
+    dispatchLeave(e);
 }
 
 void AKScene::keyboardEnterEvent(const CZKeyboardEnterEvent &e) noexcept

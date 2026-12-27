@@ -81,7 +81,7 @@ public:
     AKNode *root() const noexcept { return m_root; }
 
     /**
-     * @brief Redirects all pointer events to the given node (or releases the grab with `nullptr`),
+     * @brief Redirects all pointer and tablet tool events to the given node (or releases the grab with `nullptr`),
      *        e.g. during drag interactions.
      *
      * Meanwhile the node under the pointer doesn't change (nor the cursor). Once released, the
@@ -96,6 +96,8 @@ public:
 
     /**
      * @brief The node with direct pointer focus, or `nullptr` (see AKNode::hasPointerFocus()).
+     *
+     * The one under the tablet tool (e.g. a pen) while it's over the scene (see AKTablet::focus()).
      */
     AKNode *pointerFocus() const noexcept;
 
@@ -173,9 +175,16 @@ private:
 
     void pointerEnterEvent(const CZPointerEnterEvent &e) noexcept;
     void pointerMoveEvent(const CZPointerMoveEvent &e) noexcept;
-    void pointerButtonEvent(const CZPointerButtonEvent &e) noexcept;
-    void pointerScrollEvent(const CZPointerScrollEvent &e) noexcept;
     void pointerLeaveEvent(const CZPointerLeaveEvent &e) noexcept;
+
+    void tabletEnterEvent(const CZTabletToolEnterEvent &e) noexcept;
+    void tabletMoveEvent(const CZTabletToolMoveEvent &e) noexcept;
+    void tabletLeaveEvent(const CZTabletToolLeaveEvent &e) noexcept;
+
+    // Shared by the pointer and the tablet, which have a single cursor
+    template <class Enter, class Leave, class Move> void dispatchMove(const Move &e) noexcept;
+    void dispatchToFocus(const CZEvent &e) noexcept;
+    void dispatchLeave(const CZEvent &e) noexcept;
 
     void keyboardEnterEvent(const CZKeyboardEnterEvent &e) noexcept;
     void keyboardKeyEvent(const CZKeyboardKeyEvent &e) noexcept;

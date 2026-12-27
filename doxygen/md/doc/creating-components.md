@@ -211,7 +211,7 @@ Derive from AKBackgroundEffect for decorations rendered behind a target node and
 
 ## Reacting to input and window state
 
-Override the AKNode event handlers you need: `pointerEnterEvent()`, `pointerMoveEvent()`, `pointerButtonEvent()`, `pointerScrollEvent()`, `pointerLeaveEvent()`, `keyboardEnterEvent()`, `keyboardKeyEvent()`, `keyboardLeaveEvent()`, `windowStateEvent()`, `layoutEvent()`, etc. Always call the base class implementation unless you want to suppress propagation. See @ref events_page "Event System" for how events reach nodes.
+Override the AKNode event handlers you need: `pointerEnterEvent()`, `pointerMoveEvent()`, `pointerButtonEvent()`, `pointerScrollEvent()`, `pointerLeaveEvent()`, `tabletMoveEvent()` (and the other tablet handlers, which trigger the pointer ones by default), `keyboardEnterEvent()`, `keyboardKeyEvent()`, `keyboardLeaveEvent()`, `windowStateEvent()`, `layoutEvent()`, etc. Always call the base class implementation unless you want to suppress propagation. See @ref events_page "Event System" for how events reach nodes.
 
 Useful facilities:
 
