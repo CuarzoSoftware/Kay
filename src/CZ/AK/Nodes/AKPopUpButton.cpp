@@ -50,6 +50,7 @@ void AKPopUpButton::setItems(const std::vector<std::string> &items, size_t selec
 {
     m_items = items;
     m_icons.clear();
+    m_asyncIcons.clear();
     m_groups.clear();
     m_disabledItems.clear();
     m_selected = None;
@@ -59,7 +60,21 @@ void AKPopUpButton::setItems(const std::vector<std::string> &items, size_t selec
 void AKPopUpButton::setItemIcons(std::vector<AKImageFrame::ImageProvider> icons) noexcept
 {
     m_icons = std::move(icons);
+    m_asyncIcons.clear();
     setSelectedIndex(m_selected);
+}
+
+void AKPopUpButton::setItemIcons(std::vector<AKImageFrame::AsyncImageProvider> icons) noexcept
+{
+    m_asyncIcons = std::move(icons);
+    m_icons.clear();
+    setSelectedIndex(m_selected);
+}
+
+const AKImageFrame::AsyncImageProvider &AKPopUpButton::itemAsyncIcon(size_t index) const noexcept
+{
+    static const AKImageFrame::AsyncImageProvider none;
+    return index < m_asyncIcons.size() ? m_asyncIcons[index] : none;
 }
 
 const AKImageFrame::ImageProvider &AKPopUpButton::itemIcon(size_t index) const noexcept
@@ -109,6 +124,11 @@ void AKPopUpButton::setSelectedIndex(size_t index) noexcept
     if (const auto &provider { itemIcon(m_selected) })
     {
         icon.setImageProvider(provider);
+        icon.setVisible(true);
+    }
+    else if (const auto &asyncProvider { itemAsyncIcon(m_selected) })
+    {
+        icon.setAsyncImageProvider(asyncProvider);
         icon.setVisible(true);
     }
     else

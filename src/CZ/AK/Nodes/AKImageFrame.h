@@ -64,7 +64,7 @@ public:
     /**
      * @brief Sets the displayed image (nullptr to unset; the node then draws nothing).
      *
-     * Also removes the image provider, if any (see setImageProvider()).
+     * Also removes the image provider, if any (see setImageProvider() and setAsyncImageProvider()).
      *
      * @return `true` if the image changed, `false` otherwise.
      */
@@ -90,6 +90,31 @@ public:
      * Replaces the current image. Pass nullptr to stop (the current image stays).
      */
     void setImageProvider(ImageProvider provider) noexcept;
+
+    /**
+     * @brief Like ImageProvider, but it gives the image by calling @p done: right away if it has
+     *        it, or later (from the main thread), e.g. once it's loaded in the background.
+     *
+     * It may call it again if there's a newer image. What it returns is kept by the frame until it
+     * doesn't want the image anymore (another size is asked for, or the frame shows something else
+     * or is destroyed): @p done has no effect afterwards, and destroying it should cancel the work.
+     *
+     * AssetBroker has ready-made ones, e.g. ABCore::AsyncIconProvider().
+     */
+    using AsyncImageProvider = std::function<std::shared_ptr<void>(Int32 pixelSize, Int32 scale, std::function<void(std::shared_ptr<RImage>)> done)>;
+
+    /**
+     * @brief Shows images made for the exact size they're drawn at (see setImageProvider()), without
+     *        waiting for them.
+     *
+     * When the size changes, the current image is kept (scaled) until the new one is ready.
+     *
+     * @param provider  nullptr to stop (the current image stays).
+     * @param keepImage Whether the current image is also kept until the first one is ready: `true` if
+     *                  it's of the same thing (e.g. a smaller version), `false` if it's of something
+     *                  else (nothing is shown meanwhile, e.g. a cell reused for another item).
+     */
+    void setAsyncImageProvider(AsyncImageProvider provider, bool keepImage = false) noexcept;
 
     /**
      * @brief Retrieves the source rect transform.
@@ -184,6 +209,14 @@ protected:
     CZTransform m_transform { CZTransform::Normal };
     SizeMode m_sizeMode { SizeMode::Contain };
     CZAlignment m_alignment { CZAlignCenter };
+
+    // setAsyncImageProvider()
+    void clearProviders() noexcept;
+    void imageProvided(std::shared_ptr<RImage> image) noexcept;
+    AsyncImageProvider m_asyncProvider;
+    std::shared_ptr<void> m_request;    // What it returned for the last size
+    UInt32 m_requestSerial { 0 };       // Only the last request's image is taken
+    bool m_keepImage { true };          // Until the provider's first image
 
     // When no srcRect is provided
     SkRect m_finalSrcRect {};

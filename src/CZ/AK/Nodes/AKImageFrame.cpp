@@ -19,12 +19,45 @@ AKImageFrame::AKImageFrame(std::shared_ptr<RImage> image, AKNode *parent) noexce
 
 void AKImageFrame::setImageProvider(ImageProvider provider) noexcept
 {
+    clearProviders();
     m_provider = std::move(provider);
-    m_providerSize = m_providerScale = 0;
 
     // The image is chosen once the size it's drawn at is known (onSceneBegin()).
     if (m_provider)
         repaint();
+}
+
+void AKImageFrame::setAsyncImageProvider(AsyncImageProvider provider, bool keepImage) noexcept
+{
+    clearProviders();
+    m_asyncProvider = std::move(provider);
+    m_keepImage = keepImage;
+
+    if (m_asyncProvider)
+        repaint();
+}
+
+void AKImageFrame::clearProviders() noexcept
+{
+    m_provider = nullptr;
+    m_asyncProvider = nullptr;
+    m_providerSize = m_providerScale = 0;
+    m_keepImage = true;
+    m_requestSerial++;
+
+    // Last: cancelling it may run other code
+    auto request { std::move(m_request) };
+}
+
+void AKImageFrame::imageProvided(std::shared_ptr<RImage> image) noexcept
+{
+    m_keepImage = true;
+
+    if (image == m_image)
+        return;
+
+    m_image = std::move(image);
+    addChange(CHImage);
 }
 
 void AKImageFrame::updateProvidedImage() noexcept
@@ -72,19 +105,29 @@ void AKImageFrame::updateProvidedImage() noexcept
 
     m_providerSize = pixels;
     m_providerScale = scale;
-    auto provided { m_provider(pixels, scale) };
 
-    if (provided != m_image)
+    if (m_provider)
+        return imageProvided(m_provider(pixels, scale));
+
+    // The previous one isn't needed. Kept until the new one is made: they may share the work
+    const UInt32 serial { ++m_requestSerial };
+    auto previous { std::move(m_request) };
+    auto request { m_asyncProvider(pixels, scale, [weak = CZWeak<AKImageFrame>(this), serial](std::shared_ptr<RImage> image)
     {
-        m_image = std::move(provided);
-        addChange(CHImage);
-    }
+        if (weak && weak->m_requestSerial == serial)
+            weak->imageProvided(std::move(image));
+    }) };
+
+    m_request = std::move(request);
+
+    // Not ready, and the image is of something else
+    if (!m_keepImage)
+        imageProvided(nullptr);
 }
 
 bool AKImageFrame::setImage(std::shared_ptr<RImage> image) noexcept
 {
-    m_provider = nullptr;
-    m_providerSize = m_providerScale = 0;
+    clearProviders();
 
     if (image == m_image)
         return false;
@@ -151,7 +194,7 @@ void AKImageFrame::onSceneBegin()
     AKRenderable::onSceneBegin();
 
     // Scale specific image: for the size it's drawn at on this screen (see setImageProvider()).
-    if (m_provider)
+    if (m_provider || m_asyncProvider)
         updateProvidedImage();
 
     if (!m_image)

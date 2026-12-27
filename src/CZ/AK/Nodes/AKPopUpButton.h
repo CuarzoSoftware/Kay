@@ -55,7 +55,13 @@ public:
      */
     void setItemIcons(std::vector<AKImageFrame::ImageProvider> icons) noexcept;
 
-    /** @brief The icon of the item at @p index, an empty provider if it has none. */
+    /** @brief Like the other setItemIcons(), with icons that may be ready later (see AKImageFrame::setAsyncImageProvider()). */
+    void setItemIcons(std::vector<AKImageFrame::AsyncImageProvider> icons) noexcept;
+
+    /** @brief The async icon of the item at @p index, an empty provider if it has none. */
+    const AKImageFrame::AsyncImageProvider &itemAsyncIcon(size_t index) const noexcept;
+
+    /** @brief The icon of the item at @p index, an empty provider if it has none (or it's async, see itemAsyncIcon()). */
     const AKImageFrame::ImageProvider &itemIcon(size_t index) const noexcept;
 
     /** @brief Where a group of items starts, see startGroup(). */
@@ -129,6 +135,7 @@ protected:
     /// @cond INTERNAL
     std::vector<std::string> m_items;
     std::vector<AKImageFrame::ImageProvider> m_icons;
+    std::vector<AKImageFrame::AsyncImageProvider> m_asyncIcons; // Either these or the others
     AKRoundSolidColor m_tile { 0, CZBorderRadius::Make(4), this }; // Behind the chevrons, if bordered
     std::vector<Group> m_groups; // In order
     std::set<size_t> m_disabledItems;
