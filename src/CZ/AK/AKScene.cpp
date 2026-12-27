@@ -582,7 +582,17 @@ void AKScene::calculateNewDamage(AKNode *node)
     }
 
     if (renderable)
+    {
         renderable->handleCommonChanges(); // Generates damage so it must be called after onBake (to prevent unnecessary rebaking)
+
+        // Where it draws nothing. Everywhere if it's fully transparent, or a solid color with alpha 0
+        // (e.g. a transparent container rect)
+        if (renderable->effectiveOpacity() <= 0.f || renderable->m_colorFactor.fA <= 0.f ||
+            (renderable->m_renderableHint == AKRenderable::RenderableHint::SolidColor && SkColorGetA(renderable->m_color) == 0))
+            node->tData->invisble.setRect(node->m_sceneRect);
+        else
+            renderable->invisibleRegion.translate(node->m_sceneRect.x(), node->m_sceneRect.y(), &node->tData->invisble);
+    }
     else
         goto skipDamage; // Non-renderables do not generate damage
 
@@ -609,18 +619,21 @@ void AKScene::calculateNewDamage(AKNode *node)
     }
     else
     {
-        // Both current and prev clip need to be repainted
+        // Both current and prev clip need to be repainted, except where nothing was or is drawn: e.g.
+        // a sub scene with a few icons, as large as the screen, only repaints the icons when moved
+        node->tData->prevSceneClip.op(node->tData->prevSceneInvisible, SkRegion::Op::kDifference_Op);
         addNodeDamage(*node, node->tData->prevSceneClip);
-        //t->m_damage.op(node->t->prevLocalClip, SkRegion::Op::kUnion_Op);
 
-        addNodeDamage(*node, clip);
-        //t->m_damage.op(clip, SkRegion::Op::kUnion_Op);
+        SkRegion shown;
+        shown.op(clip, node->tData->invisble, SkRegion::Op::kDifference_Op);
+        addNodeDamage(*node, shown);
         node->tData->changes.set(AKRenderable::CHSize);
     }
 
 skipDamage:
     node->tData->damage.setEmpty();
     node->tData->prevSceneClip = clip;
+    node->tData->prevSceneInvisible = node->tData->invisble;
     node->tData->prevSceneRect = node->m_sceneRect;
 
     for (auto *backgroundEffect : node->backgroundEffects())
@@ -681,13 +694,6 @@ skipDamage:
         renderable->tData->opaque.op(clip, SkRegion::kIntersect_Op);
         break;
     }
-
-    // Draws nothing: fully transparent, or a solid color with alpha 0 (e.g. a transparent container rect)
-    if (renderable->effectiveOpacity() <= 0.f || renderable->m_colorFactor.fA <= 0.f ||
-        (renderable->m_renderableHint == AKRenderable::RenderableHint::SolidColor && SkColorGetA(renderable->m_color) == 0))
-        renderable->tData->invisble.setRect(node->m_sceneRect);
-    else
-        renderable->invisibleRegion.translate(node->m_sceneRect.x(), node->m_sceneRect.y(), &renderable->tData->invisble);
 
     renderable->tData->opaque.op(renderable->tData->invisble, SkRegion::kDifference_Op);
     ct->m_opaque.op(renderable->tData->opaque, SkRegion::kUnion_Op);

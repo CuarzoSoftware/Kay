@@ -859,6 +859,9 @@ private:
         // Visible region in the last AKScene::render() call on this target
         SkRegion prevSceneClip;
 
+        // Where it drew nothing (in scene coordinates) in the last AKScene::render() call on this target
+        SkRegion prevSceneInvisible;
+
         // sceneRect value in the last AKScene::render() call on this target
         SkIRect prevSceneRect {};
 
