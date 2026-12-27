@@ -2,7 +2,11 @@
 #include <CZ/AK/Nodes/AKScroll.h>
 #include <CZ/Core/Events/CZKeyboardKeyEvent.h>
 #include <CZ/AK/Events/AKSceneChangedEvent.h>
+#include <CZ/Core/Events/CZPointerButtonEvent.h>
+#include <CZ/Core/Events/CZPointerLeaveEvent.h>
+#include <CZ/Core/Events/CZPointerMoveEvent.h>
 #include <CZ/Core/Events/CZPointerScrollEvent.h>
+#include <CZ/AK/AKApp.h>
 #include <CZ/AK/AKScene.h>
 #include <CZ/AK/AKTheme.h>
 #include <linux/input-event-codes.h>
@@ -443,8 +447,141 @@ void AKScroll::pointerScrollEvent(const CZPointerScrollEvent &e)
     AKContainer::pointerScrollEvent(e);
 }
 
+/* ------------------------------- Panning with the middle button ------------------------------- */
+
+static constexpr UInt64 PanMomentumUs { 80000 }; // The last movement that counts for the momentum
+
+void AKScroll::pointerButtonEvent(const CZPointerButtonEvent &e)
+{
+    AKContainer::pointerButtonEvent(e);
+
+    if (e.button != BTN_MIDDLE)
+        return;
+
+    if (!e.pressed)
+    {
+        if (m_pan)
+        {
+            e.accept();
+            endPan(true, e.us);
+        }
+        return;
+    }
+
+    // Grabbed: another drag, or a child took it (also a scroll inside this one)
+    if (m_pan || !scene() || scene()->pointerGrab())
+        return;
+
+    calculateContentBounds();
+    Pan pan;
+
+    for (int axis = 0; axis < 2; axis++)
+    {
+        SkScalar min, max;
+        scrollRange(axis, min, max);
+        pan.axes[axis] = max - min > 0.5f;
+    }
+
+    if (!pan.axes[0] && !pan.axes[1])
+        return;
+
+    grabPointer(true);
+
+    if (scene()->pointerGrab() != this)
+        return;
+
+    e.accept();
+    pan.last = AKApp::Get()->pointer().pos();
+    pan.samples.push_back({ pan.last, e.us });
+    m_pan = std::move(pan);
+
+    // Stops it if it was moving
+    for (int axis = 0; axis < 2; axis++)
+        if (m_pan->axes[axis] && m_axes[axis].phase != Axis::Phase::Idle)
+            scrollAxis(axis, 0.f, CZPointerScrollEvent::Finger, false);
+}
+
+void AKScroll::pointerMoveEvent(const CZPointerMoveEvent &e)
+{
+    AKContainer::pointerMoveEvent(e);
+
+    if (!m_pan || e.pos == m_pan->last)
+        return;
+
+    e.accept();
+    const SkPoint delta { e.pos - m_pan->last };
+    m_pan->last = e.pos;
+
+    auto &samples { m_pan->samples };
+    std::erase_if(samples, [&e](const Pan::Sample &sample) { return sample.us + PanMomentumUs < e.us; });
+    samples.push_back({ e.pos, e.us });
+
+    calculateContentBounds();
+
+    // Copied: onOffsetChanged may end it
+    const bool axes[2] { m_pan->axes[0], m_pan->axes[1] };
+
+    if (axes[0] && delta.x() != 0.f)
+        scrollAxis(0, delta.x(), CZPointerScrollEvent::Finger, false);
+
+    if (axes[1] && delta.y() != 0.f)
+        scrollAxis(1, delta.y(), CZPointerScrollEvent::Finger, false);
+
+    repaint();
+}
+
+void AKScroll::pointerLeaveEvent(const CZPointerLeaveEvent &e)
+{
+    AKContainer::pointerLeaveEvent(e);
+
+    // Not if it only went to another node before the grab
+    if (m_pan && AKApp::Get()->pointer().focus() != scene())
+        endPan(false);
+}
+
+void AKScroll::endPan(bool momentum, UInt64 us) noexcept
+{
+    if (!m_pan)
+        return;
+
+    const Pan pan { std::move(*m_pan) };
+    m_pan.reset();
+
+    // Over all the latest movement: events may come in bursts, so the time between two says little
+    SkVector vel { 0.f, 0.f };
+
+    if (momentum)
+        for (const Pan::Sample &sample : pan.samples)
+            if (sample.us + PanMomentumUs >= us)
+            {
+                const SkScalar ms { std::max(SkScalar(Int64(us - sample.us)) / 1000.f, 8.f) };
+                vel = { (pan.last.x() - sample.pos.x()) / ms, (pan.last.y() - sample.pos.y()) / ms };
+                break;
+            }
+
+    calculateContentBounds();
+
+    for (int axis = 0; axis < 2; axis++)
+        if (pan.axes[axis] && m_axes[axis].phase == Axis::Phase::Tracking)
+        {
+            m_axes[axis].vel = axis == 0 ? vel.x() : vel.y();
+            scrollAxis(axis, 0.f, CZPointerScrollEvent::Finger, true);
+        }
+
+    repaint();
+    grabPointer(false);
+}
+
 void AKScroll::sceneChangedEvent(const AKSceneChangedEvent &e)
 {
+    if (m_pan)
+    {
+        if (e.oldScene && e.oldScene->pointerGrab() == this)
+            e.oldScene->setPointerGrab(nullptr);
+
+        endPan(false);
+    }
+
     if (e.oldScene)
         e.oldScene->removeEventFilter(this);
     if (e.newScene)

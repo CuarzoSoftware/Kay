@@ -6,6 +6,8 @@
 #include <CZ/AK/Nodes/AKScrollBar.h>
 #include <CZ/Core/CZLinearAnimation.h>
 #include <CZ/Core/Events/CZPointerScrollEvent.h>
+#include <optional>
+#include <vector>
 
 /**
  * @brief Scrollable container.
@@ -14,7 +16,10 @@
  * Children are redirected to an internal content slot that is moved around to
  * scroll (see setOffset()). Pointer scroll events pan the content: finger input
  * gets kinetic inertia with elastic overscroll at the edges, other sources
- * scroll directly. Arrow keys also scroll (via an event filter installed on the
+ * scroll directly. Dragging with the middle button (of a mouse or a pen) also pans it, whatever is under
+ * the pointer: the content follows it, and keeps its momentum when released. A child that uses the middle
+ * button itself keeps it by grabbing the pointer on the press (see AKNode::grabPointer()), and with nested
+ * scrolls the innermost one with something to scroll moves. Arrow keys also scroll (via an event filter installed on the
  * scene) and a pair of auto-hiding overlay AKScrollBar nodes reflects and
  * controls the position.
  */
@@ -106,6 +111,15 @@ protected:
     /** @brief Pans the content; finger input drives the kinetic/elastic animations. */
     void pointerScrollEvent(const CZPointerScrollEvent &e) override;
 
+    /** @brief Starts and ends panning with the middle button, grabbing the scene's pointer meanwhile. */
+    void pointerButtonEvent(const CZPointerButtonEvent &e) override;
+
+    /** @brief While panning, the content follows the pointer. */
+    void pointerMoveEvent(const CZPointerMoveEvent &e) override;
+
+    /** @brief Ends panning if the pointer leaves the window. */
+    void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
+
     /** @brief Moves the arrow-key event filter from the old scene to the new one. */
     void sceneChangedEvent(const AKSceneChangedEvent &e) override;
 
@@ -162,6 +176,17 @@ protected:
     void scrollAxis(int axis, SkScalar delta, CZPointerScrollEvent::Source source, bool stop) noexcept;
     void tick() noexcept;
     void stopKinetic() noexcept;
+
+    // Panning with the middle button
+    struct Pan
+    {
+        struct Sample { SkPoint pos; UInt64 us; };
+        bool axes[2] {};             // Those with something to scroll when it started
+        SkPoint last {};
+        std::vector<Sample> samples; // The latest ones, for the momentum
+    };
+    std::optional<Pan> m_pan;
+    void endPan(bool momentum, UInt64 us = 0) noexcept;
     /// @endcond
 };
 
