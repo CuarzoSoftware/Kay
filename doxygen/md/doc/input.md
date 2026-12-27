@@ -38,9 +38,31 @@ Each scene manages and exposes information about its currently focused nodes.
 
 The tools of a graphics tablet (e.g. a pen) follow the **same focus model** as the pointer: send a `CZTabletToolEnterEvent` to an `AKScene` to focus it, and then the rest (`CZTabletToolMoveEvent`, `CZTabletToolTipEvent`, `CZTabletToolButtonEvent` and `CZTabletToolLeaveEvent`) to `AKApp`. A `CZTabletToolProximityEvent`, also sent to `AKApp`, tells that a tool came near the tablet or was moved away. In **Marco** all of this is already done.
 
-`CZInputEvent::pen` has the complete state of the tool: pressure, tilt, etc. `AKApp::tablet()` keeps the current tool, the focused scene and the event history.
+`AKApp::tablet()` (see `AKTablet`) keeps the current tool, whether its tip is down, the focused scene and the event history.
 
-There is a **single cursor**: while a tool is over a scene, `AKPointer::pos()`, `AKPointer::focus()`, `AKScene::pointerFocus()` and `AKScene::pointerGrab()` are the tool's too, and pointer events are ignored.
+There is a **single cursor**: while a tool is over a scene, `AKPointer::pos()`, `AKPointer::focus()`, `AKScene::pointerFocus()` and `AKScene::pointerGrab()` are the tool's too, and pointer events are ignored. So `AKNode::grabPointer()` also works for drags with a pen, and `AKNode::setCursor()` sets its cursor.
+
+### State of the Tool
+
+All of these events, and the pointer events made from them, have the complete state of the tool in `CZInputEvent::pen` (a `CZTabletToolSample`, `nullptr` in the events of a mouse):
+
+| Member | Value |
+|---|---|
+| `tool` | The physical tool, a `CZTabletTool` |
+| `changedAxes` | What changed since the previous event |
+| `tipDown` | Whether the tip is touching the tablet |
+| `pressure` | From 0 to 1 |
+| `distance` | From the tablet, from 0 to 1 (no physical unit) |
+| `tilt` | In degrees along each axis, positive towards the right and the bottom |
+| `rotation` | Around its own axis, in degrees clockwise |
+| `slider` | From -1 to 1, e.g. the one of an airbrush |
+| `wheelDegrees`, `wheelClicks` | How much its wheel turned since the previous event |
+
+Every value is the current one, also those that didn't change. Few tools have all of them: `CZTabletTool::caps` tells which ones, and the rest keep their default. E.g. a tool without `CZTabletTool::Pressure` always has a pressure of 0, also while it draws.
+
+`CZTabletTool::type` tells what it is. Each end of a pen is a **tool of its own**, so turning it around to erase changes `AKTablet::tool()` to one of type `CZTabletTool::Eraser`, usually before it touches (see `AKTablet::onToolChanged`). The same object is used each time a tool comes back, so it can be the key to remember something for each one, e.g. its brush.
+
+### Handlers
 
 Nodes get tablet events in their own handlers, whose default implementation **treats the tool as a pointer**, so nodes that only handle pointer events work with a pen too:
 
@@ -61,13 +83,58 @@ void Canvas::pointerMoveEvent(const CZPointerMoveEvent &e)
 }
 ```
 
-Override the tablet handlers to get every change (e.g. of the pressure alone), or to treat a pen differently from the mouse. Don't call the base implementation then: it means "also treat it as a pointer".
+The node doesn't get the changes of pressure alone this way, with the pen still. Override the tablet handlers to get every change, or to treat a pen differently from the mouse:
+
+```cpp
+void Canvas::tabletTipEvent(const CZTabletToolTipEvent &e)
+{
+    if (e.down)
+        beginStroke(e.pen->tool->type == CZTabletTool::Eraser);
+    else
+        endStroke();
+
+    grabPointer(e.down); // The stroke goes on outside of the node
+}
+
+void Canvas::tabletMoveEvent(const CZTabletToolMoveEvent &e)
+{
+    if (!e.pen->tipDown)
+        return;
+
+    const SkPoint pos { e.pos - SkPoint::Make(worldRect().x(), worldRect().y()) };
+    const bool hasPressure { e.pen->tool->caps.has(CZTabletTool::Pressure) };
+    addPoint(pos, hasPressure ? e.pen->pressure : 1.f, e.pen->tilt);
+}
+
+void Canvas::tabletButtonEvent(const CZTabletToolButtonEvent &e)
+{
+    if (e.pressed && e.button == BTN_STYLUS)
+        showBrushes();
+}
+```
+
+- Don't call the base implementation: it means "also treat it as a pointer", and a canvas that handles both would draw each stroke twice.
+- Override the move, tip and button handlers together, otherwise the presses of one kind are mixed with the moves of the other. Enter and leave can usually stay as they are, which keeps the hover looks.
+- Take the position from the event, in world coordinates like the pointer's. `AKNode::pointerPos()` is the latest one, so a fast stroke would lose points.
+- The parents of the node get the events too and convert their own: handling them in a node doesn't change what its parents get.
+
+To know which event caused something without caring about the device (e.g. for the serial of a popup) use `AKApp::latestInput()`.
 
 > ⚠️ Note: Event filters installed on `AKApp` or on an `AKScene` see the tablet events, not the pointer events made from them. Those installed on a node see both.
 
 ### Pads
 
-The buttons, rings, strips and dials of a tablet (`CZTabletPadEvent`) work like keyboard shortcuts: they are sent to `AKApp` and go to the **node with keyboard focus** and its parents, even with the pen away from the tablet. There are no dedicated handlers, nodes and windows handle them in their `event()`:
+The buttons, rings, strips and dials of a tablet work like keyboard shortcuts: they are sent to `AKApp` and go to the **node with keyboard focus** and its parents, even with the pen away from the tablet. All of them are `CZTabletPadEvent`s:
+
+| Event | What it tells |
+|---|---|
+| `CZTabletPadButtonEvent` | `button` (its index, from 0) was `pressed` or released |
+| `CZTabletPadRingEvent` | Position on a ring in `degrees`, clockwise from the top, or `stopped` when the finger is lifted |
+| `CZTabletPadStripEvent` | Position on a strip (`pos`, from 0 to 1), or `stopped` when the finger is lifted |
+| `CZTabletPadDialEvent` | How much a dial turned: `delta120`, 120 per step |
+| `CZTabletPadModeEvent` | The `mode` of a `group` changed |
+
+There are no dedicated handlers, nodes and windows handle them in their `event()`:
 
 ```cpp
 bool Canvas::event(const CZEvent &e) noexcept
@@ -88,7 +155,11 @@ bool Canvas::event(const CZEvent &e) noexcept
 
 If no node has keyboard focus only the scene gets them, so use an event filter on it (or on `AKApp`) for app-wide shortcuts. The release of a button always goes to the node that got its press, also if the focus changed meanwhile.
 
-`CZInputDevice::padInfo` of the event's `device` tells how many controls the pad has and how they are grouped. Groups may have **modes**: `CZTabletPadEvent::mode` is the current one, and a `CZTabletPadModeEvent` tells when it changes.
+`CZInputDevice::padInfo` of the event's `device` tells how many controls the pad has and how they are grouped. Groups may have **modes**: `CZTabletPadEvent::mode` is the current one, so a single ring can e.g. zoom in one mode and scroll in another.
+
+> ⚠️ Note: The compositor may keep some controls for itself. E.g. in **Crystals** the user can choose what each button does, and apps only get those left as "Set by the App".
+
+In **Marco**, `MApp::tabletDevices()` lists the tablets and pads that are connected.
 
 ## Keyboard Events
 

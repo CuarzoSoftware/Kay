@@ -211,14 +211,14 @@ Derive from AKBackgroundEffect for decorations rendered behind a target node and
 
 ## Reacting to input and window state
 
-Override the AKNode event handlers you need: `pointerEnterEvent()`, `pointerMoveEvent()`, `pointerButtonEvent()`, `pointerScrollEvent()`, `pointerLeaveEvent()`, `tabletMoveEvent()` (and the other tablet handlers, which trigger the pointer ones by default), `keyboardEnterEvent()`, `keyboardKeyEvent()`, `keyboardLeaveEvent()`, `windowStateEvent()`, `layoutEvent()`, etc. Always call the base class implementation unless you want to suppress propagation. See @ref events_page "Event System" for how events reach nodes.
+Override the AKNode event handlers you need: `pointerEnterEvent()`, `pointerMoveEvent()`, `pointerButtonEvent()`, `pointerScrollEvent()`, `pointerLeaveEvent()`, `tabletMoveEvent()` (and the other tablet handlers, which trigger the pointer ones by default), `keyboardEnterEvent()`, `keyboardKeyEvent()`, `keyboardLeaveEvent()`, `windowStateEvent()`, `layoutEvent()`, etc. Always call the base class implementation unless you want to suppress propagation, except in the tablet handlers: there it means "also treat it as a pointer". See @ref events_page "Event System" for how events reach nodes.
 
 Useful facilities:
 
 - AKNode::setInputRegion() to limit the interactive area (nullptr = whole node).
 - AKNode::setKeyboardFocusable() so tab-navigation (AKKeyboard::nextFocusableNode()) can reach your component, and AKNode::setKeyboardFocus() to request focus (e.g. on click).
 - AKNode::setCursor() to choose the cursor shape shown while the node has pointer focus.
-- AKScene::setPointerGrab() to keep receiving pointer events during drags.
+- AKScene::setPointerGrab() (or AKNode::grabPointer()) to keep receiving pointer and tablet events during drags.
 - Expose interactions with `CZSignal`s (e.g. `CZSignal<const CZPointerButtonEvent&> onClick;`), as the built-in components do.
 
 ## Theming and color schemes
