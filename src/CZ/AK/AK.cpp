@@ -41,6 +41,11 @@ AKTablet &CZ::akTablet() noexcept
     return AKApp::Get()->tablet();
 }
 
+AKTouch &CZ::akTouch() noexcept
+{
+    return AKApp::Get()->touch();
+}
+
 const std::filesystem::path &CZ::AKAssetsDir() noexcept
 {
     static const std::filesystem::path AssetsDir { CZ_KAY_ASSETS_DIR };

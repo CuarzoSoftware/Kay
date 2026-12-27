@@ -80,8 +80,25 @@ AKKeyboard &AKApp::keyboard() noexcept
 
 void AKApp::pointerEvent(const CZEvent &event) noexcept
 {
-    // A tablet tool has the cursor: only what was pressed before it came gets its release
-    if (tablet().focus() && (event.type() != CZEvent::Type::PointerButton ||
+    // Made from a finger (see AKTouch): the history and the pressed buttons are those of the mouse
+    if (static_cast<const CZInputEvent&>(event).touchId)
+    {
+        if (!touch().hasPointer())
+            return;
+
+        if (event.type() == CZEvent::Type::PointerMove)
+        {
+            touch().m_pointerMove = static_cast<const CZPointerMoveEvent&>(event);
+            pointer().m_pos = touch().m_pointerMove.pos;
+        }
+
+        if (pointer().focus() && event.type() != CZEvent::Type::PointerEnter)
+            core()->sendEvent(event, *pointer().focus());
+        return;
+    }
+
+    // A tablet tool or a finger is the pointer: only what was pressed before it came gets its release
+    if ((tablet().focus() || touch().hasPointer()) && (event.type() != CZEvent::Type::PointerButton ||
         static_cast<const CZPointerButtonEvent&>(event).pressed ||
         !pointer().m_pressed.contains(static_cast<const CZPointerButtonEvent&>(event).button)))
         return;
@@ -234,6 +251,8 @@ bool AKApp::event(const CZEvent &event) noexcept
         pointerEvent(event);
     else if (event.isTabletEvent())
         tabletEvent(event);
+    else if (event.isTouchEvent())
+        touch().inputEvent(event);
     else if (event.isKeyboardEvent())
     {
         switch (event.type())
@@ -288,6 +307,12 @@ const CZInputEvent &AKApp::latestInput() noexcept
 
     if (tablet().history().button.pen)
         consider(tablet().history().button);
+
+    if (touch().m_everUsed)
+    {
+        consider(touch().history().down);
+        consider(touch().history().up);
+    }
 
     return *latest;
 }

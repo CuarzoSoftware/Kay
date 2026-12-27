@@ -34,6 +34,7 @@ AKButton::AKButton(const std::string &text, const std::string &icon, AKNode *par
 
 void AKButton::init() noexcept
 {
+    userCaps.add(UCTouchScroll | UCTouchHold);
     setCursor(CZCursorShape::Pointer);
     layout().setJustifyContent(YGJustifyCenter);
     layout().setAlignItems(YGAlignCenter);

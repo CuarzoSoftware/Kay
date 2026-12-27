@@ -67,6 +67,7 @@ AKCoreTextEditor::AKCoreTextEditor(const std::string &text, AKNode *parent) noex
     m_caretNode(AKTheme::Text, this)
 {
     setCursor(CZCursorShape::Text);
+    userCaps.add(UCTouchScroll);
     setKeyboardFocusable(true);
 
     m_caretNode.setPassive();

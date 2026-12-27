@@ -265,6 +265,24 @@ public:
     enum UserCaps
     {
         UCWindowMove = 1 << 0, ///< Dragging the node should move the window (e.g. a window-drag area).
+
+        /// Dragging a finger on the node scrolls what it's in, even if the node grabs the pointer when it's
+        /// pressed (it gets a release with CZPointerButtonEvent::cancelled then). Otherwise the ones that
+        /// grab it keep the finger, e.g. a slider. See AKTouch.
+        UCTouchScroll = 1 << 1,
+
+        /// Holding a finger on the node or its children isn't a right click, it stays pressed (e.g. a menu).
+        /// See AKTouch.
+        UCTouchHold = 1 << 2,
+
+        /// Dragging a finger on the node never scrolls what it's in, not even right after touching it (e.g. a
+        /// scroll bar). See AKTouch.
+        UCTouchDrag = 1 << 3,
+
+        /// The node scrolls its content by itself in AKNode::pointerScrollEvent(): dragging a finger on it sends it
+        /// those events, as from a touchpad. If it grabs the pointer when it's pressed, it keeps the finger when
+        /// it's held a moment before moving it. See AKTouch.
+        UCTouchScrollEvents = 1 << 4
     };
 
     /**
@@ -811,6 +829,41 @@ protected:
     virtual void tabletButtonEvent(const CZTabletToolButtonEvent &event);
     /** @brief The tool isn't over the node anymore. By default, pointerLeaveEvent(). */
     virtual void tabletLeaveEvent(const CZTabletToolLeaveEvent &event);
+
+    /** @} */
+
+    /**
+     * @name Touch
+     *
+     * Events of the touch points (e.g. fingers) that landed on the node or its children, see AKTouch. The
+     * node gets all the events of a touch point until it's lifted, wherever it goes. The positions in the
+     * scene are in the @c localPos of the events.
+     *
+     * The default handlers do nothing by themselves, but let AKTouch treat the first finger as a pointer: a tap
+     * is a click, dragging it scrolls or drags, etc. The node gets the pointer events it makes, with
+     * CZInputEvent::touchId, so nodes that only handle pointer events work with a finger too.
+     *
+     * Override them to use the fingers directly (e.g. a keyboard of a synthesizer, or a canvas). Then:
+     *
+     * - Don't call touchDownEvent() of the base class out of habit: it means "also treat it as a pointer".
+     *   Without it the node gets no pointer events made from a finger until all of them are lifted, and
+     *   dragging it doesn't scroll what the node is in.
+     * - Handle touchCancelEvent() too: it replaces touchUpEvent() if the finger was taken away (e.g. by the
+     *   compositor).
+     *
+     * The parents get the events as well.
+     *
+     * @{
+     */
+
+    /** @brief A finger touched the node. By default, it's also treated as a pointer. */
+    virtual void touchDownEvent(const CZTouchDownEvent &event);
+    /** @brief A finger that touched the node moved. */
+    virtual void touchMoveEvent(const CZTouchMoveEvent &event);
+    /** @brief A finger that touched the node was lifted. */
+    virtual void touchUpEvent(const CZTouchUpEvent &event);
+    /** @brief A finger that touched the node doesn't count anymore (always one: CZTouchCancelEvent::id). */
+    virtual void touchCancelEvent(const CZTouchCancelEvent &event);
 
     /** @} */
 

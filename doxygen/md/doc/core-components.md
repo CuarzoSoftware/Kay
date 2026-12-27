@@ -15,7 +15,7 @@ AKApp (singleton)
  │         │    ├── AKButton
  │         │    └── AKText
  │         └── ...
- └── AKPointer / AKTablet / AKKeyboard (input state & focus)
+ └── AKPointer / AKTablet / AKTouch / AKKeyboard (input state & focus)
 ```
 
 ## AKApp

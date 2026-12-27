@@ -69,7 +69,7 @@ void AKWindowButton::pointerButtonEvent(const CZPointerButtonEvent &e)
 
     setState(Normal);
 
-    if (worldRect().contains(SkScalarFloorToInt(AKApp::Get()->pointer().pos().x()),
+    if (!e.cancelled && worldRect().contains(SkScalarFloorToInt(AKApp::Get()->pointer().pos().x()),
                              SkScalarFloorToInt(AKApp::Get()->pointer().pos().y())))
         onClick.notify();
 }

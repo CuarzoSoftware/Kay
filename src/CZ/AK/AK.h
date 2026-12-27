@@ -124,6 +124,9 @@ namespace CZ
     class AKKeyboard;
     class AKPointer;
     class AKTablet;
+    class AKTouch;
+    class AKTouchPoint;
+    class AKTouchScrollable; /* What a finger scrolls by dragging it */
     class AKKineticScroller; /* Kinetic scrolling (momentum, rubber band) for views that scroll themselves */
 
     /************ EVENTS *************/
@@ -175,6 +178,12 @@ namespace CZ
      * @ingroup AKInput
      */
     AKTablet &akTablet() noexcept;
+
+    /**
+     * @brief Returns the touch screen state of the current AKApp (see AKApp::touch()).
+     * @ingroup AKInput
+     */
+    AKTouch &akTouch() noexcept;
 
     /**
      * @brief Directory containing Kay's bundled assets (e.g. icon fonts).

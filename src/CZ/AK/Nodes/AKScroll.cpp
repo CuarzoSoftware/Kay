@@ -460,7 +460,7 @@ void AKScroll::pointerButtonEvent(const CZPointerButtonEvent &e)
 
     if (!e.pressed)
     {
-        if (m_pan)
+        if (m_pan && !m_pan->touch)
         {
             e.accept();
             endPan(true, e.us);
@@ -491,8 +491,13 @@ void AKScroll::pointerButtonEvent(const CZPointerButtonEvent &e)
         return;
 
     e.accept();
-    pan.last = AKApp::Get()->pointer().pos();
-    pan.samples.push_back({ pan.last, e.us });
+    beginPan(std::move(pan), AKApp::Get()->pointer().pos(), e.us);
+}
+
+void AKScroll::beginPan(Pan pan, SkPoint pos, UInt64 us) noexcept
+{
+    pan.last = pos;
+    pan.samples.push_back({ pos, us });
     m_pan = std::move(pan);
 
     // Stops it if it was moving
@@ -505,16 +510,21 @@ void AKScroll::pointerMoveEvent(const CZPointerMoveEvent &e)
 {
     AKContainer::pointerMoveEvent(e);
 
-    if (!m_pan || e.pos == m_pan->last)
+    if (!m_pan || m_pan->touch || e.pos == m_pan->last)
         return;
 
     e.accept();
-    const SkPoint delta { e.pos - m_pan->last };
-    m_pan->last = e.pos;
+    movePan(e.pos, e.us);
+}
+
+void AKScroll::movePan(SkPoint pos, UInt64 us) noexcept
+{
+    const SkPoint delta { pos - m_pan->last };
+    m_pan->last = pos;
 
     auto &samples { m_pan->samples };
-    std::erase_if(samples, [&e](const Pan::Sample &sample) { return sample.us + PanMomentumUs < e.us; });
-    samples.push_back({ e.pos, e.us });
+    std::erase_if(samples, [us](const Pan::Sample &sample) { return sample.us + PanMomentumUs < us; });
+    samples.push_back({ pos, us });
 
     calculateContentBounds();
 
@@ -535,7 +545,7 @@ void AKScroll::pointerLeaveEvent(const CZPointerLeaveEvent &e)
     AKContainer::pointerLeaveEvent(e);
 
     // Not if it only went to another node before the grab
-    if (m_pan && AKApp::Get()->pointer().focus() != scene())
+    if (m_pan && !m_pan->touch && AKApp::Get()->pointer().focus() != scene())
         endPan(false);
 }
 
@@ -569,7 +579,71 @@ void AKScroll::endPan(bool momentum, UInt64 us) noexcept
         }
 
     repaint();
-    grabPointer(false);
+
+    if (!pan.touch)
+        grabPointer(false);
+}
+
+/* ----------------------------------- Scrolling with a finger ----------------------------------- */
+
+bool AKScroll::canTouchScroll(SkVector direction) const noexcept
+{
+    const bool any { direction.isZero() };
+    const bool horizontal { std::abs(direction.x()) > std::abs(direction.y()) };
+
+    for (int axis = 0; axis < 2; axis++)
+    {
+        SkScalar min, max;
+        scrollRange(axis, min, max);
+
+        if (max - min > 0.5f && (any || horizontal == (axis == 0)))
+            return true;
+    }
+
+    return false;
+}
+
+bool AKScroll::touchScrollMoving() const noexcept
+{
+    return std::any_of(std::begin(m_axes), std::end(m_axes), [](const Axis &axis) {
+        return (axis.phase == Axis::Phase::Momentum && std::abs(axis.vel) > 0.05f) ||
+            (axis.phase == Axis::Phase::Spring && std::abs(axis.overshoot) > 1.f);
+    });
+}
+
+void AKScroll::touchScrollBegin(SkPoint pos, UInt64 us, SkVector direction) noexcept
+{
+    if (m_pan)
+        endPan(false);
+
+    calculateContentBounds();
+    Pan pan;
+    pan.touch = true;
+
+    // Clearly in one direction: a bit of the other one isn't meant
+    const SkScalar x { std::abs(direction.x()) }, y { std::abs(direction.y()) };
+    const bool locked[2] { y > x * 2.f, x > y * 2.f };
+
+    for (int axis = 0; axis < 2; axis++)
+    {
+        SkScalar min, max;
+        scrollRange(axis, min, max);
+        pan.axes[axis] = max - min > 0.5f && !locked[axis];
+    }
+
+    beginPan(std::move(pan), pos, us);
+}
+
+void AKScroll::touchScrollMove(SkPoint pos, UInt64 us) noexcept
+{
+    if (m_pan && m_pan->touch && pos != m_pan->last)
+        movePan(pos, us);
+}
+
+void AKScroll::touchScrollEnd(bool momentum, UInt64 us) noexcept
+{
+    if (m_pan && m_pan->touch)
+        endPan(momentum, us);
 }
 
 void AKScroll::sceneChangedEvent(const AKSceneChangedEvent &e)

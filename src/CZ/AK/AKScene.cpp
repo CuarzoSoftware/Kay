@@ -70,6 +70,7 @@ static T MakeFrom(const CZInputEvent &e) noexcept
     T event {};
     event.device = e.device;
     event.pen = e.pen;
+    event.touchId = e.touchId;
     event.serial = e.serial;
     event.userData = e.userData;
     event.ms = e.ms;
@@ -155,7 +156,11 @@ AKScene::~AKScene()
     if (app->tablet().focus() == this)
         queue.addEvent(std::make_shared<CZTabletToolLeaveEvent>(MakeFrom<CZTabletToolLeaveEvent>(app->tablet().history().move)), *app);
     else if (app->pointer().focus() == this)
-        queue.addEvent(std::make_shared<CZPointerLeaveEvent>(), *app);
+    {
+        auto leave { std::make_shared<CZPointerLeaveEvent>() };
+        leave->touchId = app->touch().m_pointerId; // If it's a finger
+        queue.addEvent(leave, *app);
+    }
 
     if (app->keyboard().focus() == this)
         queue.addEvent(std::make_shared<CZKeyboardLeaveEvent>(), *app);
@@ -1229,6 +1234,16 @@ bool AKScene::event(const CZEvent &event) noexcept
         // Nodes handle them in their event()
         EnqueueAndPropagateToParent(event, AKApp::Get()->tablet().m_padTarget, nullptr, false);
         break;
+    case CZEvent::Type::TouchDown:
+        AKApp::Get()->touch().downEvent((const CZTouchDownEvent&)event, *this);
+        [[fallthrough]];
+    case CZEvent::Type::TouchMove:
+    case CZEvent::Type::TouchUp:
+    case CZEvent::Type::TouchCancel:
+        // To the node where the finger landed, wherever it goes
+        if (const AKTouchPoint *point { AKApp::Get()->touch().pointOf(event) }; point && point->scene() == this)
+            EnqueueAndPropagateToParent(event, point->node(), nullptr, false);
+        break;
     case CZEvent::Type::KeyboardKey:
         keyboardKeyEvent((const CZKeyboardKeyEvent&)event);
         break;
@@ -1290,6 +1305,8 @@ void AKScene::setPointerGrab(AKNode *node) noexcept
 
         tabletMoveEvent(move);
     }
+    else if (app->touch().hasPointer())
+        pointerMoveEvent(app->touch().m_pointerMove);
     else
         pointerMoveEvent(app->pointer().history().move);
 }
@@ -1395,7 +1412,29 @@ void AKScene::pointerEnterEvent(const CZPointerEnterEvent &e) noexcept
     if (app->tablet().focus())
         return;
 
-    if (!app->pointer().focus())
+    if (e.touchId)
+    {
+        if (app->touch().hasPointer())
+            return;
+
+        // The finger takes the place of the mouse, which gets it back when it's used again
+        if (AKScene *prev { app->pointer().focus() })
+        {
+            const auto pressed { prev == this ? app->pointer().m_pressed : std::unordered_set<UInt32>() };
+            prev->pointerLeaveEvent(MakeFrom<CZPointerLeaveEvent>(e));
+            app->pointer().m_pressed = pressed;
+        }
+
+        app->touch().m_pointerId = e.touchId;
+        app->touch().m_pointerMove = MakeFrom<CZPointerMoveEvent>(e);
+        app->touch().m_pointerMove.pos = e.pos;
+        app->pointer().m_pos = e.pos;
+        app->pointer().m_focus.reset(this);
+        app->pointer().onFocusChanged.notify();
+    }
+    else if (app->touch().hasPointer())
+        return;
+    else if (!app->pointer().focus())
     {
         app->pointer().m_history.enter = e;
         app->pointer().m_history.move.pos = e.pos;
@@ -1421,6 +1460,15 @@ void AKScene::pointerLeaveEvent(const CZPointerLeaveEvent &e) noexcept
 
     if (app->pointer().focus() != this || app->tablet().focus())
         return;
+
+    if (app->touch().hasPointer())
+    {
+        // The mouse left, not the finger
+        if (!e.touchId && !e.pen)
+            return;
+
+        app->touch().pointerLost();
+    }
 
     app->pointer().m_pressed.clear();
     app->pointer().m_focus.reset();

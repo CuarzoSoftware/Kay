@@ -855,6 +855,13 @@ void AKNode::setSlot(AKNode *slot) noexcept
 
 bool AKNode::event(const CZEvent &event) noexcept
 {
+    // Made from a finger that the node handles itself
+    if (event.isPointerEvent() && static_cast<const CZInputEvent&>(event).touchId && AKApp::Get()->touch().handledBy(*this))
+    {
+        event.ignore();
+        return false;
+    }
+
     switch (event.type())
     {
     case CZEvent::Type::Layout:
@@ -914,6 +921,27 @@ bool AKNode::event(const CZEvent &event) noexcept
         break;
     case CZEvent::Type::TabletToolLeave:
         tabletLeaveEvent((const CZTabletToolLeaveEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TouchDown:
+        AKApp::Get()->touch().setHandledBy(*this, true); // Unless the default handler is called
+        touchDownEvent((const CZTouchDownEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TouchMove:
+        touchMoveEvent((const CZTouchMoveEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TouchUp:
+        touchUpEvent((const CZTouchUpEvent&)event);
+        if (!event.isAccepted())
+            return false;
+        break;
+    case CZEvent::Type::TouchCancel:
+        touchCancelEvent((const CZTouchCancelEvent&)event);
         if (!event.isAccepted())
             return false;
         break;
@@ -1073,6 +1101,27 @@ void AKNode::tabletButtonEvent(const CZTabletToolButtonEvent &event)
 void AKNode::tabletLeaveEvent(const CZTabletToolLeaveEvent &event)
 {
     sendAsPointer(event, PointerEventFrom<CZPointerLeaveEvent>(event));
+}
+
+void AKNode::touchDownEvent(const CZTouchDownEvent &event)
+{
+    AKApp::Get()->touch().setHandledBy(*this, false);
+    static_cast<const CZEvent&>(event).ignore();
+}
+
+void AKNode::touchMoveEvent(const CZTouchMoveEvent &event)
+{
+    static_cast<const CZEvent&>(event).ignore();
+}
+
+void AKNode::touchUpEvent(const CZTouchUpEvent &event)
+{
+    static_cast<const CZEvent&>(event).ignore();
+}
+
+void AKNode::touchCancelEvent(const CZTouchCancelEvent &event)
+{
+    static_cast<const CZEvent&>(event).ignore();
 }
 
 void AKNode::keyboardEnterEvent(const CZKeyboardEnterEvent &event)

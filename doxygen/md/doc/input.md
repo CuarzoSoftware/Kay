@@ -175,7 +175,87 @@ Some `AKNode` components, such as `AKTextInput`, rely on that additional key inf
 
 ## Touch Events
 
-TODO
+Each finger on a touch screen is a **touch point** with a focus of its own: the node where it lands gets all its events until it's lifted, wherever it goes. Send the `CZTouchDownEvent` to the `AKScene` under the finger and the rest (`CZTouchMoveEvent`, `CZTouchUpEvent`, `CZTouchCancelEvent` and `CZTouchFrameEvent`) to `AKApp`. In **Marco** all of this is already done.
+
+The `localPos` of the down and move events must be the position in **world coordinates**, like that of the pointer. A `CZTouchFrameEvent` is needed after each group of events: what the fingers do together is decided then.
+
+`AKApp::touch()` (see `AKTouch`) keeps the current touch points (`AKTouchPoint`: their id, position, scene and node) and the event history.
+
+### Fingers as a Pointer
+
+Unless a node handles touch events itself, `AKTouch` treats the first finger as a pointer, so nodes that only handle pointer events work with fingers too:
+
+| Gesture | What the nodes get |
+|---|---|
+| Tap | Enter, left button pressed and released, leave |
+| Drag, over something that scrolls in that direction | Nothing, it scrolls (see `AKTouchScrollable`) |
+| Drag, anywhere else | Moves with the left button pressed |
+| Hold still | Right button pressed and released |
+| Pinch with two fingers | `CZPointerPinchBeginEvent`, `CZPointerPinchUpdateEvent` and `CZPointerPinchEndEvent`, as from a touchpad |
+| Drag two fingers | It scrolls, or `CZPointerScrollEvent` as from a touchpad if there's no `AKTouchScrollable` |
+
+All those pointer events have `CZInputEvent::touchId`, which is empty in those of a mouse or a pen. Meanwhile `AKPointer::pos()` and `AKPointer::focus()` are the finger's, and the events of the mouse are ignored. The pointer leaves when the finger is lifted: nothing is left hovered.
+
+The left button isn't pressed right when the finger lands, but once it's clear that it isn't going to scroll: a moment later, when it's lifted or when it moves in a direction that doesn't scroll. If the finger starts scrolling after that, the node gets a leave event and a release with `CZPointerButtonEvent::cancelled`, which must not count as a click:
+
+```cpp
+void Item::pointerButtonEvent(const CZPointerButtonEvent &e)
+{
+    if (e.button != BTN_LEFT)
+        return;
+
+    const bool clicked { m_pressed && !e.pressed && !e.cancelled };
+    m_pressed = e.pressed;
+
+    if (clicked)
+        onClick.notify();
+}
+```
+
+Nodes that already forget the press in `AKNode::pointerLeaveEvent()`, or check `AKNode::isPointerOver()` on the release, don't need to check it.
+
+### Scrolling or Dragging
+
+`AKScroll`, and everything based on it, scrolls with a finger. A node that **grabs the pointer** when it's pressed (see `AKNode::grabPointer()`) keeps the finger instead, e.g. a slider. `AKNode::userCaps` changes what happens:
+
+| Capability | Effect |
+|---|---|
+| `AKNode::UCTouchScroll` | Dragging it scrolls, even if it grabbed the pointer (e.g. `AKButton`) |
+| `AKNode::UCTouchDrag` | Dragging it never scrolls, not even right after touching it (e.g. `AKScrollBar`) |
+| `AKNode::UCTouchHold` | Holding it isn't a right click, it stays pressed (e.g. a menu) |
+| `AKNode::UCTouchScrollEvents` | Dragging it sends it `CZPointerScrollEvent` as from a touchpad |
+
+A node that scrolls its content on its own in `AKNode::pointerScrollEvent()` only needs `AKNode::UCTouchScrollEvents` to do it with one finger too. If it also grabs the pointer when it's pressed (e.g. to select text), it keeps the finger when it's held a moment before moving it. For full control, it can inherit `AKTouchScrollable` instead.
+
+### Handlers
+
+Override the touch handlers to use the fingers directly, e.g. all of them at once:
+
+```cpp
+void Piano::touchDownEvent(const CZTouchDownEvent &e)
+{
+    m_notes[e.id] = noteAt(e.localPos);
+    play(m_notes[e.id]);
+}
+
+void Piano::touchUpEvent(const CZTouchUpEvent &e)
+{
+    stop(m_notes[e.id]);
+    m_notes.erase(e.id);
+}
+
+void Piano::touchCancelEvent(const CZTouchCancelEvent &e)
+{
+    stop(m_notes[e.id]);
+    m_notes.erase(e.id);
+}
+```
+
+- Don't call the base implementation of `AKNode::touchDownEvent()`: it means "also treat it as a pointer". Without it, the node gets no pointer events made from a finger, and dragging it doesn't scroll what it's in.
+- Handle `AKNode::touchCancelEvent()` too: it replaces the up event when the finger is taken away, e.g. by the compositor. Nodes always get it for a single touch point, with its id.
+- The parents of the node get the events too.
+
+> ⚠️ Note: Event filters installed on `AKApp` see the touch events, and the pointer events made from them except the enter event, which is sent to the `AKScene`.
 
 ## Event Propagation
 
@@ -184,4 +264,4 @@ As explained earlier, `AKScene` is responsible for managing node focus and dispa
 ## Event History
 
 `AKApp` maintains a history of all received events.
-See `AKApp::pointer()`, `AKApp::tablet()` and `AKApp::keyboard()` for more details.
+See `AKApp::pointer()`, `AKApp::tablet()`, `AKApp::touch()` and `AKApp::keyboard()` for more details.

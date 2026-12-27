@@ -9,6 +9,7 @@ using namespace CZ;
 AKDragHandle::AKDragHandle(Axis axis, AKNode *parent) noexcept :
     AKContainer(YGFlexDirectionColumn, false, parent), m_axis(axis)
 {
+    userCaps.add(UCTouchDrag);
     setCursor(axis == Axis::Horizontal ? CZCursorShape::ResizeColumn : CZCursorShape::ResizeRow);
 }
 

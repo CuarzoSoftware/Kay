@@ -95,6 +95,10 @@ void AKSelectableList::pointerButtonEvent(const CZPointerButtonEvent &e)
     if (e.button != BTN_LEFT)
         return;
 
+    // With a finger, selected once it's lifted: it may be going to scroll
+    if (e.touchId)
+        return tapped(e);
+
     if (!e.pressed)
     {
         const std::string pressed { std::exchange(m_pressed, {}) };
@@ -148,6 +152,48 @@ void AKSelectableList::pointerButtonEvent(const CZPointerButtonEvent &e)
         m_canDrag = false;
         onOpen(id);
     }
+}
+
+void AKSelectableList::tapped(const CZPointerButtonEvent &e) noexcept
+{
+    const std::string id { e.cancelled ? std::string() : underPointer() };
+
+    if (e.pressed)
+    {
+        m_canDrag = false;
+        m_pressed = id;
+        return;
+    }
+
+    const std::string pressed { std::exchange(m_pressed, {}) };
+
+    if (id.empty() || id != pressed)
+    {
+        m_lastClick.clear();
+        return;
+    }
+
+    if (CZKeymap::CtrlHeld())
+    {
+        m_selection.toggle(id);
+        return;
+    }
+
+    if (CZKeymap::ShiftHeld())
+    {
+        m_selection.extendTo(id);
+        return;
+    }
+
+    if (m_lastClick != id)
+        m_doubleClick.reset();
+
+    const bool twice { m_doubleClick.press() };
+    m_lastClick = id;
+    select({ id }, false);
+
+    if (twice && onOpen)
+        onOpen(id);
 }
 
 void AKSelectableList::pointerMoveEvent(const CZPointerMoveEvent &e)

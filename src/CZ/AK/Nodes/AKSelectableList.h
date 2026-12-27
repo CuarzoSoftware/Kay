@@ -69,6 +69,7 @@ protected:
 private:
     /// @cond INTERNAL
     std::string underPointer() const noexcept; // Empty: none
+    void tapped(const CZPointerButtonEvent &e) noexcept; // With a finger
     void endDrag(bool dropped) noexcept;
     std::string m_pressed;   // Selected already, with others: only it once released (they may be dragged)
     std::string m_lastClick;

@@ -1,6 +1,7 @@
 #ifndef CZ_AKSCROLL_H
 #define CZ_AKSCROLL_H
 
+#include <CZ/AK/Input/AKTouchScrollable.h>
 #include <CZ/AK/Nodes/AKContainer.h>
 #include <CZ/Core/CZSignal.h>
 #include <CZ/AK/Nodes/AKScrollBar.h>
@@ -19,11 +20,12 @@
  * scroll directly. Dragging with the middle button (of a mouse or a pen) also pans it, whatever is under
  * the pointer: the content follows it, and keeps its momentum when released. A child that uses the middle
  * button itself keeps it by grabbing the pointer on the press (see AKNode::grabPointer()), and with nested
- * scrolls the innermost one with something to scroll moves. Arrow keys also scroll (via an event filter installed on the
+ * scrolls the innermost one with something to scroll moves. So does dragging a finger (see AKTouch).
+ * Arrow keys also scroll (via an event filter installed on the
  * scene) and a pair of auto-hiding overlay AKScrollBar nodes reflects and
  * controls the position.
  */
-class CZ::AKScroll : public AKContainer
+class CZ::AKScroll : public AKContainer, public AKTouchScrollable
 {
 public:
     /** @brief Constructs an empty scroll container. */
@@ -104,6 +106,18 @@ public:
     void setKeyboardScrolling(bool enabled) noexcept { m_keyboardScrolling = enabled; }
     bool keyboardScrolling() const noexcept { return m_keyboardScrolling; }
 
+    /**
+     * @name Touch
+     * Scrolling with a finger, see AKTouchScrollable. If it starts clearly in one direction, only that axis moves.
+     * @{
+     */
+    bool canTouchScroll(SkVector direction) const noexcept override;
+    bool touchScrollMoving() const noexcept override;
+    void touchScrollBegin(SkPoint pos, UInt64 us, SkVector direction) noexcept override;
+    void touchScrollMove(SkPoint pos, UInt64 us) noexcept override;
+    void touchScrollEnd(bool momentum, UInt64 us) noexcept override;
+    /** @} */
+
 protected:
     void calculateContentBounds() noexcept;
     void applyConstraints() noexcept;
@@ -177,15 +191,18 @@ protected:
     void tick() noexcept;
     void stopKinetic() noexcept;
 
-    // Panning with the middle button
+    // Panning with the middle button or a finger
     struct Pan
     {
         struct Sample { SkPoint pos; UInt64 us; };
         bool axes[2] {};             // Those with something to scroll when it started
+        bool touch { false };        // With a finger
         SkPoint last {};
         std::vector<Sample> samples; // The latest ones, for the momentum
     };
     std::optional<Pan> m_pan;
+    void beginPan(Pan pan, SkPoint pos, UInt64 us) noexcept;
+    void movePan(SkPoint pos, UInt64 us) noexcept;
     void endPan(bool momentum, UInt64 us = 0) noexcept;
     /// @endcond
 };

@@ -4,6 +4,7 @@
 #include <CZ/AK/Input/AKPointer.h>
 #include <CZ/AK/Input/AKKeyboard.h>
 #include <CZ/AK/Input/AKTablet.h>
+#include <CZ/AK/Input/AKTouch.h>
 #include <CZ/AK/AKClipboard.h>
 #include <CZ/Core/Cuarzo.h>
 #include <CZ/Ream/Ream.h>
@@ -13,7 +14,7 @@
  * @brief Core application class.
  *
  * A per-process singleton providing shared services to all scenes: input state and
- * focus (pointer(), keyboard(), tablet()), font services and access to the CZCore (event loop)
+ * focus (pointer(), keyboard(), tablet(), touch()), font services and access to the CZCore (event loop)
  * and RCore (Ream graphics) instances. Input events are typically sent to the AKApp,
  * which dispatches them to the focused AKScene (see @ref events_page "Event System").
  *
@@ -77,7 +78,12 @@ public:
     AKTablet &tablet() noexcept { return m_tablet; }
 
     /**
-     * @brief The latest button press or release, key, or tap with a tablet tool, whichever came last:
+     * @brief Global state of the touch screen: the touch points (e.g. fingers) and event history.
+     */
+    AKTouch &touch() noexcept { return m_touch; }
+
+    /**
+     * @brief The latest button press or release, key, or tap with a tablet tool or a finger, whichever came last:
      *        what the user did to get here (e.g. for the clipboard and the grab of popups opened from a
      *        command).
      */
@@ -108,6 +114,7 @@ private:
     std::shared_ptr<RCore> m_ream;
     AKPointer m_pointer;
     AKTablet m_tablet;
+    AKTouch m_touch;
     std::unique_ptr<AKKeyboard> m_keyboard;
     sk_sp<SkFontMgr> m_fontManager;
     sk_sp<skia::textlayout::FontCollection> m_fontCollection;

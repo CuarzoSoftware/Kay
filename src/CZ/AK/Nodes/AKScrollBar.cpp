@@ -14,6 +14,7 @@ AKScrollBar::AKScrollBar(AKScroll *scroll, CZEdge edge, AKNode *parent) noexcept
 {
     // The rail is translucent (see railBackgroundColor()): never declared opaque.
     setOpacity(0.f);
+    userCaps.add(UCTouchDrag);
     setVisible(false);
     m_handle.enableReplaceImageColor(true);
     setKeepSidesAspectRatio(false);

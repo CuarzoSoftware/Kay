@@ -207,7 +207,7 @@ void AKWindowButtonGroup::pointerButtonEvent(const CZPointerButtonEvent &e)
         return;
 
     AKWindowButton *button { m_pressed };
-    const bool clicked { buttonAtPointer() == button };
+    const bool clicked { !e.cancelled && buttonAtPointer() == button };
     m_pressed = nullptr;
     m_pressedInside = false;
 
