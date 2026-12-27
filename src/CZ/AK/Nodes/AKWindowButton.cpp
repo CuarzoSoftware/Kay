@@ -9,7 +9,8 @@
 using namespace CZ;
 
 AKWindowButton::AKWindowButton(Type type, AKNode *parent) noexcept :
-    AKImage(nullptr, parent)
+    AKImage(nullptr, parent),
+    m_type(type)
 {
     layout().setWidth(AKTheme::WindowButtonSize.width());
     layout().setHeight(AKTheme::WindowButtonSize.height());
@@ -17,7 +18,7 @@ AKWindowButton::AKWindowButton(Type type, AKNode *parent) noexcept :
     layout().setMinHeight(AKTheme::WindowButtonSize.height());
     layout().setMaxWidth(AKTheme::WindowButtonSize.width());
     layout().setMaxHeight(AKTheme::WindowButtonSize.height());
-    setType(type);
+    setImage(theme()->windowButtonImage(scale(), type, state()));
 }
 
 bool AKWindowButton::setType(Type type) noexcept
