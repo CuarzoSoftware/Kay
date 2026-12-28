@@ -366,6 +366,7 @@ public:
      *
      * Nodes adopt their parent's scheme when added to it, and the one sent to their whole scene
      * (e.g. when the system's appearance changes). To keep one regardless, see pinColorScheme().
+     * Background effects adopt their target's, unless theirs was set with this method before.
      */
     void setColorScheme(CZColorScheme scheme) noexcept;
 
@@ -956,6 +957,7 @@ private:
     CZBitset<Flags> m_flags {};
     CZColorScheme m_colorScheme { CZColorScheme::Light };
     bool m_colorSchemePinned { false };
+    bool m_colorSchemeSet { false }; // With setColorScheme(), not adopted
 
     // See setTreeOpacity()
     SkScalar m_treeOpacity { 1.f };

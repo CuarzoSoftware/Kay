@@ -69,6 +69,12 @@ void AKTextInput::setText(const std::string &text) noexcept
     placeholder.setVisible(text.empty());
 }
 
+void AKTextInput::focus() noexcept
+{
+    editor.setKeyboardFocus(true);
+    updateColors();
+}
+
 void AKTextInput::setPlain(bool plain) noexcept
 {
     m_plain = plain;

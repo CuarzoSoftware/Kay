@@ -28,6 +28,7 @@ Kay is designed to work with any input system and graphics context supported by 
 * **Scaling** – Supports high-DPI environments and fractional scaling.
 * **Screen Transforms** – Allows rendering to rotated, flipped, etc displays.
 * **Input Integration** – Can be fed with external input events.
+* **Web Pages** – An optional node, `AKWebView`, that shows them with WPE WebKit.
 
 ### Core Components
 

@@ -1,3 +1,10 @@
 option('build_examples', 
     type : 'boolean', 
     value : true)
+
+# Not a feature: distributions enable all of those (--auto-features=enabled), and this one needs a patched WebKit
+option('webview',
+    type : 'combo',
+    choices : ['auto', 'enabled', 'disabled'],
+    value : 'auto',
+    description : 'Build cz-kay-webview (AKWebView, a node that shows a web page). Needs WPE WebKit with the changes of cz-webkit. auto: only if it is found')

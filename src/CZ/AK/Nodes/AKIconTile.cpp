@@ -46,6 +46,27 @@ void AKIconTile::setIconColor(std::optional<CZAdaptiveColor> color) noexcept
     updateColors();
 }
 
+void AKIconTile::setImage(std::shared_ptr<RImage> image) noexcept
+{
+    icon.setVisible(!image);
+
+    if (!image)
+    {
+        m_image.reset();
+        return;
+    }
+
+    if (!m_image)
+    {
+        m_image = std::make_unique<AKImageFrame>(this);
+        m_image->setPassive();
+        m_image->layout().setWidthPercent(100.f);
+        m_image->layout().setHeightPercent(100.f);
+    }
+
+    m_image->setImage(std::move(image));
+}
+
 void AKIconTile::colorSchemeEvent(const CZColorSchemeEvent &e)
 {
     AKRoundSolidColor::colorSchemeEvent(e);

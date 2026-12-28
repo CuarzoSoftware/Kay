@@ -630,6 +630,8 @@ void AKNode::setColorScheme(CZColorScheme scheme) noexcept
     if (scheme == CZColorScheme::Unknown)
         scheme = CZColorScheme::Light;
 
+    m_colorSchemeSet = true;
+
     if (m_colorScheme != scheme)
         adoptColorScheme(scheme);
 }
@@ -763,6 +765,11 @@ void AKNode::addBackgroundEffect(AKBackgroundEffect *backgroundEffect) noexcept
     m_backgroundEffects.insert(backgroundEffect);
     backgroundEffect->m_targetNode.reset(this);
     backgroundEffect->updateInheritedOpacity();
+
+    // Like a child, whose scheme may have been set before the effect was added. Unless it was given its own
+    if (!backgroundEffect->m_colorSchemeSet && backgroundEffect->colorScheme() != colorScheme())
+        backgroundEffect->adoptColorScheme(colorScheme());
+
     backgroundEffect->onTargetNodeChanged();
 }
 

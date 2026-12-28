@@ -62,7 +62,7 @@ public:
     bool showsVisibilityToggle() const noexcept { return visibilityToggle.visible(); }
 
     /** @brief Gives it the keyboard focus. */
-    void focus() noexcept { editor.setKeyboardFocus(true); }
+    void focus() noexcept;
 
     CZSignal<const std::string&> onTextChanged;
     CZSignal<const std::string&> onSubmit;   ///< Enter

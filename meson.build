@@ -108,3 +108,6 @@ pkg.generate(
     filebase: 'cz-kay',
     subdirs: ['CZ', 'CZ/AK', 'CZ/AK/Nodes', 'CZ/AK/Events', 'CZ/AK/Effects', 'CZ/AK/Input'],
     libraries: deps)
+
+# Optional modules, each one a library of its own
+subdir('modules/web')

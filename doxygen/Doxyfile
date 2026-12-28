@@ -954,6 +954,7 @@ INPUT                  = ../src/CZ/AK \
                          ../src/CZ/AK/Effects \
                          ../src/CZ/AK/Events \
                          ../src/CZ/AK/Input \
+                         ../modules/web/CZ/AK/Web \
                          md \
                          md/doc
 

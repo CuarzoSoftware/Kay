@@ -3,7 +3,9 @@
 
 #include <CZ/AK/Nodes/AKRoundSolidColor.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
+#include <CZ/AK/Nodes/AKImageFrame.h>
 #include <CZ/Core/CZAdaptive.h>
+#include <memory>
 #include <optional>
 
 /**
@@ -30,6 +32,13 @@ public:
     /** @brief Overrides the icon's color (std::nullopt: automatic, see the class description). */
     void setIconColor(std::optional<CZAdaptiveColor> color) noexcept;
 
+    /**
+     * @brief Shows @p image, as large as the tile, in place of the icon (e.g. a website's icon in a list of pages).
+     *
+     * nullptr: the icon again. The tile is still drawn below it, unless its color is transparent.
+     */
+    void setImage(std::shared_ptr<RImage> image) noexcept;
+
     /** @brief The icon (e.g. icon.setIconFromName()). */
     AKFontIcon icon { "", 14, this };
 
@@ -39,6 +48,7 @@ protected:
     void updateColors() noexcept;
     CZAdaptiveColor m_tileColor;
     std::optional<CZAdaptiveColor> m_iconColor;
+    std::unique_ptr<AKImageFrame> m_image; // Made when it's first set
     Int32 m_size { 0 };
     /// @endcond
 };

@@ -107,6 +107,7 @@ namespace CZ
     class AKLevelIndicator;
     class AKLevelMeter; /* Audio levels in dB, with their peaks */
     class AKNumberField; /* A text field with a stepper */
+    class AKWebView; /* A web page. In its own optional library: cz-kay-webview */
 
     class AKIconFont;
 
