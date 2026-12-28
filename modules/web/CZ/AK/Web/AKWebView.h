@@ -75,7 +75,8 @@ namespace CZ
  *
  * It lays out the page to the size of the node, and gives it the pointer, touch and keyboard events (it takes the
  * keyboard focus when clicked). What needs a window (menus, dialogs, new pages) is asked for through its signals and
- * functions, so it doesn't depend on Marco. The rest of the WebKit API is available with webView().
+ * functions, so it doesn't depend on Marco. Pinching with a touchpad zooms the page around the pointer, unless the page
+ * uses it for something else (e.g. a map). The rest of the WebKit API is available with webView().
  */
 class CZ::AKWebView : public AKRenderable
 {
@@ -181,6 +182,7 @@ protected:
     void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
     void pointerScrollEvent(const CZPointerScrollEvent &e) override;
+    bool event(const CZEvent &e) noexcept override; // Pinches
 
     void touchDownEvent(const CZTouchDownEvent &e) override;
     void touchMoveEvent(const CZTouchMoveEvent &e) override;

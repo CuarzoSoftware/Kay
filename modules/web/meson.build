@@ -13,7 +13,8 @@ if webview_op != 'disabled'
     if not wpe_webkit_dep.found() or not wpe_platform_dep.found()
         webview_missing = 'WPE WebKit 2.54 (wpe-webkit-2.0, wpe-platform-2.0) was not found'
     elif (not cpp.has_function('webkit_web_view_drag_update', dependencies : wpe_webkit_dep)
-          or not cpp.has_function('webkit_web_view_set_obscured_content_insets', dependencies : wpe_webkit_dep))
+          or not cpp.has_function('webkit_web_view_set_obscured_content_insets', dependencies : wpe_webkit_dep)
+          or not cpp.has_function('webkit_web_view_pinch_update', dependencies : wpe_webkit_dep))
         webview_missing = 'this WPE WebKit lacks the API added by cz-webkit (or an older one was built)'
     endif
 
@@ -49,8 +50,8 @@ else
         install_rpath : webview_rpath,
         install : true)
 
-    # AKGLibLoop.h is private
     install_headers(
+        'CZ/AK/Web/AKGLibLoop.h', # For the apps that use GLib before they show a page
         'CZ/AK/Web/AKWebPlatform.h',
         'CZ/AK/Web/AKWebView.h',
         install_dir : join_paths(HEADERS_INSTALL_DIR, 'CZ/AK/Web'))

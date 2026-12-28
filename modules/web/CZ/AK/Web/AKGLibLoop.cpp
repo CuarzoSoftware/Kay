@@ -28,6 +28,10 @@ AKGLibLoop::~AKGLibLoop() noexcept
 {
     m_source.reset();
     close(m_epoll);
+
+    if (m_owned)
+        g_main_context_release(m_context);
+
     g_main_context_unref(m_context);
 }
 
@@ -46,8 +50,9 @@ void AKGLibLoop::dispatch() noexcept
 
 void AKGLibLoop::wait() noexcept
 {
-    // Not kept acquired: that way GLib signals its wakeup fd when a source is added from anywhere, this thread included
-    if (!g_main_context_acquire(m_context))
+    // Kept acquired, also while the app waits: GLib only signals its wakeup fd for the sources that other threads add (as the
+    // replies of GDBus) if the context has an owner
+    if (!m_owned && !(m_owned = g_main_context_acquire(m_context)))
     {
         m_timer.start(1);
         return;
@@ -58,8 +63,6 @@ void AKGLibLoop::wait() noexcept
 
     while ((count = g_main_context_query(m_context, G_MAXINT, &timeout, m_fds.data(), int(m_fds.size()))) > int(m_fds.size()))
         m_fds.resize(count);
-
-    g_main_context_release(m_context);
 
     // Several sources may watch the same fd: epoll takes it once
     std::map<int, UInt32> wanted;

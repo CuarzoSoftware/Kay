@@ -15,6 +15,7 @@
 #include <CZ/Core/Events/CZPointerEnterEvent.h>
 #include <CZ/Core/Events/CZPointerLeaveEvent.h>
 #include <CZ/Core/Events/CZPointerMoveEvent.h>
+#include <CZ/Core/Events/CZPointerPinchUpdateEvent.h>
 #include <CZ/Core/Events/CZPointerScrollEvent.h>
 #include <CZ/Core/Events/CZTouchCancelEvent.h>
 #include <CZ/Core/Events/CZTouchDownEvent.h>
@@ -769,6 +770,28 @@ void AKWebView::pointerScrollEvent(const CZPointerScrollEvent &e)
         sendEvent(wpe_event_scroll_new(m_view, e.source == CZPointerScrollEvent::Finger ? WPE_INPUT_SOURCE_TOUCHPAD : WPE_INPUT_SOURCE_MOUSE,
                                        e.ms, modifiers(), -e.axes.x(), -e.axes.y(), TRUE, stop, pos.x(), pos.y()));
     }
+}
+
+bool AKWebView::event(const CZEvent &e) noexcept
+{
+    switch (e.type())
+    {
+    case CZEvent::Type::PointerPinchBegin:
+        break;
+    case CZEvent::Type::PointerPinchUpdate:
+        if (const auto &pinch { static_cast<const CZPointerPinchUpdateEvent&>(e) }; m_web && pinch.scale > 0.f)
+            webkit_web_view_pinch_update(m_web, pinch.scale, m_lastPos.x(), m_lastPos.y());
+        break;
+    case CZEvent::Type::PointerPinchEnd:
+        if (m_web)
+            webkit_web_view_pinch_end(m_web);
+        break;
+    default:
+        return AKRenderable::event(e);
+    }
+
+    e.accept();
+    return true;
 }
 
 /* ------------------------------------------- Drags ------------------------------------------- */

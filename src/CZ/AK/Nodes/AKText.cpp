@@ -331,7 +331,13 @@ void AKText::updateDimensions() noexcept
 
     // Truncated: never narrower than the text (rounding down would cut it, see layoutParagraph())
     const SkScalar textWidth { m_paragraph->getMaxIntrinsicWidth() };
-    layout().setWidth(truncates() ? SkScalarCeilToScalar(textWidth) : SkScalarRoundToScalar(textWidth));
+    SkScalar width { truncates() ? SkScalarCeilToScalar(textWidth) : SkScalarRoundToScalar(textWidth) };
+
+    // Yoga would limit the text, but what it's in would still be as wide as the whole one
+    if (const YGValue max { YGNodeStyleGetMaxWidth(layout().ygNode()) }; truncates() && max.unit == YGUnitPoint)
+        width = std::min(width, max.value);
+
+    layout().setWidth(width);
     layout().setHeight(SkScalarRoundToScalar(m_paragraph->getHeight()));
     addDamage(AK_IRECT_INF);
 }

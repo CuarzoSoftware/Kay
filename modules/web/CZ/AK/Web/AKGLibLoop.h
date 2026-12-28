@@ -37,6 +37,7 @@ namespace CZ
         std::vector<GPollFD> m_fds;
         std::vector<int> m_watched; // In the epoll
         int m_epoll { -1 };
+        bool m_owned { false }; // The context, by this thread
         bool m_dispatching { false };
     };
 }

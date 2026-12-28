@@ -581,7 +581,10 @@ void AKScene::calculateNewDamage(AKNode *node)
                 event.damage.setRect(AK_IRECT_INF);
             }
 
-            CZCore::Get()->sendEvent(event, *bakeable);
+            // Without a surface (e.g. a text wider than what the GPU can draw) it isn't shown
+            if (bakeable->m_surface)
+                CZCore::Get()->sendEvent(event, *bakeable);
+
             bakeable->m_onBakeGeneratedDamage = !event.damage.isEmpty();
         }
     }
