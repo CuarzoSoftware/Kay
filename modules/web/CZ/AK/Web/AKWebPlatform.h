@@ -2,6 +2,7 @@
 #define CZ_AKWEBPLATFORM_H
 
 #include <CZ/Core/Cuarzo.h>
+#include <CZ/skia/core/SkRect.h>
 #include <functional>
 #include <wpe/wpe-platform.h>
 
@@ -33,6 +34,10 @@ namespace CZ
 
         /// The screen's refresh rate, in mHz.
         void SetRefreshRate(Int32 mHz) noexcept;
+
+        /// The screen where the pages are: its place and size in surface coordinates, its size in millimeters (may be
+        /// empty) and its scale. Pages see it (@c window.screen, @c device-width): until it's set, a common one.
+        void SetScreen(const SkIRect &rect, SkISize millimeters, Int32 scale) noexcept;
 
         /// Takes the keyboard's current keymap.
         void UpdateKeymap() noexcept;

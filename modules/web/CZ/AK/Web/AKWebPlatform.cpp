@@ -237,6 +237,11 @@ static WPEScreen *Screen() noexcept
     static WPEScreen *screen { []{
         auto *made { WPE_SCREEN(g_object_new(cz_web_screen_get_type(), "id", 1u, nullptr)) };
         wpe_screen_set_refresh_rate(made, 60000);
+
+        // Never unset: they're -1, and pages would see a screen of that size
+        wpe_screen_set_position(made, 0, 0);
+        wpe_screen_set_size(made, 1920, 1080);
+        wpe_screen_set_physical_size(made, 508, 286);
         return made;
     }() };
     return screen;
@@ -554,6 +559,35 @@ void AKWebPlatform::SetRefreshRate(Int32 mHz) noexcept
 
     wpe_screen_set_refresh_rate(Screen(), mHz);
     reinterpret_cast<CZWebScreen*>(Screen())->sync->periodNs = 1000000000000ull / UInt64(mHz);
+}
+
+void AKWebPlatform::SetScreen(const SkIRect &rect, SkISize millimeters, Int32 scale) noexcept
+{
+    WPEDisplay *display { Display() };
+
+    if (!display || rect.isEmpty())
+        return;
+
+    WPEScreen *screen { Screen() };
+    scale = std::max(scale, 1);
+
+    if (millimeters.isEmpty())
+        millimeters = { wpe_screen_get_physical_width(screen), wpe_screen_get_physical_height(screen) };
+
+    if (rect == SkIRect::MakeXYWH(wpe_screen_get_x(screen), wpe_screen_get_y(screen), wpe_screen_get_width(screen), wpe_screen_get_height(screen)) &&
+        millimeters == SkISize::Make(wpe_screen_get_physical_width(screen), wpe_screen_get_physical_height(screen)) &&
+        wpe_screen_get_scale(screen) == double(scale))
+        return;
+
+    wpe_screen_set_position(screen, rect.x(), rect.y());
+    wpe_screen_set_size(screen, rect.width(), rect.height());
+    wpe_screen_set_physical_size(screen, millimeters.width(), millimeters.height());
+    wpe_screen_set_scale(screen, scale);
+
+    // WebKit only tells the pages about it when a screen comes or goes. Only the signal: wpe_display_screen_removed()
+    // would also invalidate it
+    g_signal_emit_by_name(display, "screen-removed", screen);
+    g_signal_emit_by_name(display, "screen-added", screen);
 }
 
 void AKWebPlatform::UpdateKeymap() noexcept
