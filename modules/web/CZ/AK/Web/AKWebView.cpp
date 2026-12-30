@@ -236,9 +236,11 @@ void AKWebView::connectSignals() noexcept
         return view ? view->webView() : nullptr;
     }), this);
 
-    g_signal_connect(m_web, "context-menu", Callback(+[](WebKitWebView*, WebKitContextMenu *menu, WebKitHitTestResult*, AKWebView *self) -> gboolean {
+    g_signal_connect(m_web, "context-menu", Callback(+[](WebKitWebView*, WebKitContextMenu *menu, WebKitHitTestResult *hit, AKWebView *self) -> gboolean {
         AKWebMenu out;
         out.items = self->menuItems(menu);
+        out.linkURI = String(webkit_hit_test_result_get_link_uri(hit));
+        out.imageURI = String(webkit_hit_test_result_get_image_uri(hit));
 
         gint x, y;
         if (!webkit_context_menu_get_position(menu, &x, &y))
@@ -328,6 +330,7 @@ std::vector<AKWebMenuItem> AKWebView::menuItems(WebKitContextMenu *menu) noexcep
             continue;
         }
 
+        added.action = webkit_context_menu_item_get_stock_action(item);
         added.enabled = g_action_get_enabled(action);
 
         if (GVariant *state { g_action_get_state(action) })
@@ -339,7 +342,7 @@ std::vector<AKWebMenuItem> AKWebView::menuItems(WebKitContextMenu *menu) noexcep
         // Both outlive the menu
         const std::shared_ptr<WebKitContextMenuItem> held { WEBKIT_CONTEXT_MENU_ITEM(g_object_ref(item)), g_object_unref };
         const std::shared_ptr<WebKitWebView> web { WEBKIT_WEB_VIEW(g_object_ref(m_web)), g_object_unref };
-        const bool paste { webkit_context_menu_item_get_stock_action(item) == WEBKIT_CONTEXT_MENU_ACTION_PASTE };
+        const bool paste { added.action == WEBKIT_CONTEXT_MENU_ACTION_PASTE };
 
         added.run = [held, web, paste]{
             const auto activate { [held, web]{

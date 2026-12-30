@@ -4,20 +4,26 @@
     <img src="https://img.shields.io/badge/license-LGPLv2.1-blue.svg" alt="Kay is released under the LGPLv2.1 license." />
   </a>
   <a href="https://github.com/CuarzoSoftware/Kay">
-    <img src="https://img.shields.io/badge/version-0.1.0-brightgreen" alt="Current Kay version." />
+    <img src="https://img.shields.io/badge/version-0.1.0--alpha-brightgreen" alt="Current Kay version." />
   </a>
 </p>
 
 # Kay
 
-> This project is part of the [Cuarzo Framework](https://cuarzosoftware.github.io/CuarzoSoftware/). Follow the instructions there to build and install it.
-
-> ⚠️ **This project is a work in progress.**
+> ⚠️ **Breaking API changes may happen until v0.1.0 is released.**
 
 **Kay** is a C++ GUI framework and rendering library for Linux, named in tribute to Alan Kay. It provides tools for building scalable UI components with a flexible scene system, 
-a layout engine based on [Yoga](https://www.yogalayout.dev/), and drawing capabilities that integrate with multiple graphics APIs through **Ream**.
+a layout engine based on [Yoga](https://www.yogalayout.dev/), and drawing capabilities that integrate with multiple graphics APIs through [Ream](https://github.com/CuarzoSoftware/Ream).
 
 Kay is designed to work with any input system and graphics context supported by Ream. It can, for example, be embedded into Wayland clients or compositors to optimize rendering.
+
+To build Wayland applications with Kay, check out [Marco](https://github.com/CuarzoSoftware/Marco). To use it in a Wayland compositor made with [Louvre](https://github.com/CuarzoSoftware/Louvre), see [Crystals](https://github.com/CuarzoSoftware/Crystals) as a reference.
+
+### Links
+
+- [📖 C++ API Documentation](https://cuarzosoftware.github.io/Cuarzo/)
+- [📦 Downloads](https://github.com/CuarzoSoftware/Cuarzo)
+- [⚙️ Environment Variables](https://cuarzosoftware.github.io/Cuarzo/environment_page.html)
 
 ### Key Features
 

@@ -27,6 +27,7 @@ namespace CZ
         bool checked { false };
         std::function<void()> run {};
         std::vector<AKWebMenuItem> children {}; ///< Not empty: a submenu
+        WebKitContextMenuAction action { WEBKIT_CONTEXT_MENU_ACTION_NO_ACTION }; ///< What it does, in a context menu
     };
 
     /// A menu asked for by a page: the context menu, or the options of a @c select.
@@ -36,6 +37,10 @@ namespace CZ
         SkIRect anchor {};       ///< In the node. Empty (only a position) for a context menu
         bool options { false };  ///< The options of a @c select
         std::function<void()> closed {}; ///< To be called once it's closed, whether an item was chosen or not
+
+        // What was under the pointer, in a context menu. Empty if there wasn't any
+        std::string linkURI {};
+        std::string imageURI {};
     };
 
     /// What's dragged, by its MIME type.
