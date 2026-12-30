@@ -3,6 +3,7 @@
 #include <CZ/AK/Nodes/AKRenderable.h>
 #include <CZ/AK/Nodes/AKBakeable.h>
 #include <CZ/AK/Nodes/AKSubScene.h>
+#include <CZ/AK/Nodes/AKWindowButtonGroup.h>
 #include <CZ/AK/Effects/AKBackgroundEffect.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/AKApp.h>
@@ -237,15 +238,165 @@ void AKScene::layoutTree() noexcept
         const bool scaleChanged { ct->m_bakedNodesScale != ct->m_prevBakedNodesScale };
         root()->m_flags.setFlag(AKNode::ChildrenNeedScaleUpdate, scaleChanged);
         root()->layout().apply(ct->layoutOnRender, true);
+        applyTranslations();
 
         /* Layout events may change the layout again (e.g. an AKGridView creating the cells that fit
          * its new size): laid out again, so this frame already shows the result instead of nodes
          * that were never laid out. Bounded, in case nodes keep changing it. */
         for (int pass = 0; pass < MaxRelayoutPasses && YGNodeIsDirty(root()->layout().ygNode()); pass++)
+        {
             root()->layout().apply(true, true);
+            applyTranslations();
+        }
 
         root()->m_flags.remove(AKNode::ChildrenNeedScaleUpdate);
     }
+}
+
+void AKScene::applyTranslations() noexcept
+{
+    // Those the layout didn't go through. Bounded, as above: layout events may move nodes too
+    for (int pass = 0; pass < MaxRelayoutPasses && !m_translatedNodes.empty(); pass++)
+    {
+        const auto nodes { std::move(m_translatedNodes) };
+        m_translatedNodes.clear();
+
+        for (const auto &node : nodes)
+        {
+            // If hidden, it's applied when shown (it's laid out then)
+            if (!node || !node->m_flags.has(AKNode::Translated) || node->scene() != this || !node->parent() || node->topmostInvisibleParent())
+                continue;
+
+            AKLayout::applyTree(node);
+        }
+    }
+}
+
+std::vector<AKWindowButtonGroup*> AKScene::windowButtonGroups() const noexcept
+{
+    std::vector<AKWindowButtonGroup*> groups;
+
+    for (const auto &group : m_windowButtonGroups)
+        if (group && group->scene() == this && group->isSubchildOf(root()))
+            groups.push_back(group);
+
+    return groups;
+}
+
+void AKScene::addWindowButtonGroup(AKWindowButtonGroup *group) noexcept
+{
+    // Those that left are forgotten here
+    std::erase_if(m_windowButtonGroups, [this, group](const auto &g){ return !g || g == group || g->scene() != this; });
+    m_windowButtonGroups.emplace_back(group);
+}
+
+/* Skipping what didn't change
+ *
+ * What a subtree adds to a frame (its damage, what it covers, what each node has to draw) only depends
+ * on its nodes, and on what's around it: the clip of its closest clipper parent, what's opaque above it
+ * and the background effects over it. When all of that is as in the last frame it adds no damage, and
+ * covers and draws the same: calculateNewDamage() reuses its result, and renderNodes() only goes through
+ * it if something damaged what's behind or over it.
+ *
+ * Nodes don't have to tell they changed: checkSubtree() compares everything they're made of here, on every
+ * frame, after AKNode::onSceneBegin(). E.g. AKRenderable::opaqueRegion is public, set without a setter. */
+
+void AKScene::checkTree() noexcept
+{
+    static const bool disabled { getenv("CZ_KAY_FULL_SCENE_PASSES") && atoi(getenv("CZ_KAY_FULL_SCENE_PASSES")) == 1 };
+
+    /* Only between consecutive frames of the same target, seen the same way. Nodes also keep some state
+     * of the last target they were presented on: with several targets taking turns, everything is done. */
+    const bool comparable {
+        !disabled && m_lastTarget == ct.get() &&
+        !ct->inClip && !ct->m_checkedClip &&
+        ct->m_checkedInvisible == (ct->outInvisible != nullptr) &&
+        ct->m_checkedViewport == ct->m_worldViewport };
+
+    m_lastTarget = ct.get();
+    ct->m_frame++;
+    ct->m_checkedClip = ct->inClip != nullptr;
+    ct->m_checkedInvisible = ct->outInvisible != nullptr;
+    ct->m_checkedViewport = ct->m_worldViewport;
+
+    for (AKNode *node : root()->children(true))
+        checkSubtree(node, comparable);
+}
+
+bool AKScene::checkSubtree(AKNode *node, bool comparable) noexcept
+{
+    if (!node->tData || node->tData->target != ct.get()) // Added in onSceneBegin()
+        createOrAssignTargetDataForNode(node);
+
+    auto &data { *node->tData.get() };
+    const bool skip { node->m_flags.has(AKNode::Skip) };
+    bool idle { comparable && data.checkedFrame + 1 == ct->m_frame && data.checkedSkip == skip };
+    data.checkedFrame = ct->m_frame;
+    data.checkedSkip = skip;
+
+    if (skip) // Not gone through, whatever is in it
+    {
+        data.idle = false;
+        data.result.reset();
+        return idle;
+    }
+
+    idle = idle &&
+        data.changes.none() && data.damage.isEmpty() &&
+        data.checkedRect == node->m_worldRect &&
+        data.checkedVisible == node->visible() &&
+        data.checkedChildren == node->m_childrenVersion &&
+        !node->m_flags.has(AKNode::Revisit) &&
+        // They depend on what's behind them, and are added to the tree while rendering
+        !node->bdt.enabled() && node->backgroundEffects().empty() && !node->caps().has(AKNode::BackgroundEffectBit);
+
+    data.checkedRect = node->m_worldRect;
+    data.checkedVisible = node->visible();
+    data.checkedChildren = node->m_childrenVersion;
+    node->m_flags.remove(AKNode::Revisit);
+
+    if (auto *renderable { node->asRenderable() })
+    {
+        if (data.checkedOpaque != renderable->opaqueRegion)
+        {
+            data.checkedOpaque = renderable->opaqueRegion;
+            idle = false;
+        }
+
+        if (data.checkedInvisible != renderable->invisibleRegion)
+        {
+            data.checkedInvisible = renderable->invisibleRegion;
+            idle = false;
+        }
+    }
+
+    // To be baked (if it isn't in view, not until it is)
+    if (auto *bakeable { node->asBakeable() }; bakeable && !data.prevSceneClip.isEmpty())
+        idle = idle && bakeable->m_surface && bakeable->m_surfaceScale == node->scale() && !bakeable->m_bakePending;
+
+    data.subtreeRect = node->m_worldRect.makeOffset(-ct->m_worldViewport.topLeft());
+
+    // An AKSubScene checks its own
+    if (!node->asSubScene())
+        for (AKNode *child : node->children(true))
+        {
+            const bool childIdle { checkSubtree(child, comparable) };
+            idle = idle && childIdle;
+
+            if (!child->m_flags.has(AKNode::Skip))
+                data.subtreeRect.join(child->tData->subtreeRect);
+        }
+
+    if (!idle)
+        data.result.reset();
+
+    data.idle = idle;
+    return idle;
+}
+
+bool AKScene::isIdle(const AKNode *node) const noexcept
+{
+    return node->tData && node->tData->target == ct.get() && node->tData->checkedFrame == ct->m_frame && node->tData->idle;
 }
 
 void AKScene::setupInvisibleRegion() noexcept
@@ -333,6 +484,7 @@ bool AKScene::render(std::shared_ptr<AKTarget> target) noexcept
     layoutTree();
     setupInvisibleRegion();
     treeNotifyBegin();
+    checkTree();
     calculateTreeDamage();
     updateDamageRing();
     renderBackground();
@@ -345,7 +497,8 @@ bool AKScene::render(std::shared_ptr<AKTarget> target) noexcept
 void AKScene::createOrAssignTargetDataForNode(AKNode *node) noexcept
 {
     // Creates or gets the node state on this target
-    node->tData = &node->m_targets[ct.get()];
+    if (!node->tData || node->tData->target != ct.get())
+        node->tData = &node->m_targets[ct.get()];
 
     if (!node->tData->target) // Presented on this target for the first time
     {
@@ -368,6 +521,60 @@ void AKScene::createOrAssignTargetDataForNode(AKNode *node) noexcept
 }
 
 void AKScene::calculateNewDamage(AKNode *node)
+{
+    if (!isIdle(node))
+        return calculateNodeDamage(node);
+
+    auto &data { *node->tData.get() };
+    const AKNode *clipper { node->closestClipperParent() };
+    const AKNode *parent { node->parent() };
+    const bool parentVisible { parent->parent() ? parent->tData->visible : parent->visible() };
+    SkRegion clip, opaqueAbove, invisibleAbove;
+
+    if (clipper == root())
+        clip.op(SkRegion(ct->m_sceneViewport), data.subtreeRect, SkRegion::kIntersect_Op);
+    else
+        clip.op(clipper->tData->prevSceneClip, data.subtreeRect, SkRegion::kIntersect_Op);
+
+    opaqueAbove.op(ct->m_opaque, data.subtreeRect, SkRegion::kIntersect_Op);
+
+    if (ct->outInvisible)
+        invisibleAbove.op(*ct->outInvisible, data.subtreeRect, SkRegion::kIntersect_Op);
+
+    const bool same {
+        data.result && data.result->parentVisible == parentVisible &&
+        data.result->clip == clip && data.result->opaqueAbove == opaqueAbove && data.result->invisibleAbove == invisibleAbove &&
+        std::equal(node->m_overlayBdts.begin(), node->m_overlayBdts.end(), ct->m_bdts.begin(), ct->m_bdts.end(),
+                   [](const auto &a, const auto &b){ return a.get() == b.get(); }) };
+
+    if (same)
+    {
+        ct->m_opaque.op(data.result->opaque, SkRegion::kUnion_Op);
+
+        if (ct->outInvisible)
+            ct->outInvisible->op(data.result->shown, SkRegion::kDifference_Op);
+
+        return;
+    }
+
+    calculateNodeDamage(node);
+
+    if (!data.result)
+        data.result = std::make_unique<AKNode::TargetData::Result>();
+
+    data.result->parentVisible = parentVisible;
+    data.result->opaque.op(ct->m_opaque, data.subtreeRect, SkRegion::kIntersect_Op);
+    data.result->shown.setEmpty();
+
+    if (ct->outInvisible)
+        data.result->shown.op(invisibleAbove, *ct->outInvisible, SkRegion::kDifference_Op);
+
+    data.result->clip = std::move(clip);
+    data.result->opaqueAbove = std::move(opaqueAbove);
+    data.result->invisibleAbove = std::move(invisibleAbove);
+}
+
+void AKScene::calculateNodeDamage(AKNode *node)
 {
     // Called again for background effects and just in case the user added a new node in notifyBegin
     createOrAssignTargetDataForNode(node);
@@ -896,7 +1103,14 @@ void AKScene::renderNodes(AKNode *node)
     auto *rend { node->asRenderable() };
     SkRegion aux, anyway;
 
+    // Copies: what an idle subtree draws is kept for the next frames
+    SkRegion translucent, opaque;
+
     if (node->m_flags.has(AKNode::Skip))
+        return;
+
+    // Nothing to draw in it, nor changes to reset
+    if (isIdle(node) && !ct->m_damage.intersects(node->tData->subtreeRect))
         return;
 
     if (!rend || !node->renderedOnLastTarget())
@@ -905,52 +1119,51 @@ void AKScene::renderNodes(AKNode *node)
     if (node->tData->translucent.isEmpty())
         goto renderOpaque;
 
-    rend->tData->translucent.op(rend->tData->invisble, SkRegion::kDifference_Op);
-    rend->tData->translucent.op(ct->m_damage, SkRegion::kIntersect_Op);
-    rend->tData->translucent.op(rend->tData->opaqueOverlay, SkRegion::kDifference_Op);
+    translucent.op(rend->tData->translucent, ct->m_damage, SkRegion::kIntersect_Op);
+    translucent.op(rend->tData->opaqueOverlay, SkRegion::kDifference_Op);
 
-    if (node->tData->translucent.isEmpty())
+    if (translucent.isEmpty())
         goto renderOpaque;
 
     for (auto bdt = rend->m_overlayBdts.rbegin(); bdt != rend->m_overlayBdts.rend(); bdt++)
     {
-        if (!aux.op((*bdt)->captureRectTranslated(), node->tData->translucent, SkRegion::kIntersect_Op))
+        if (!aux.op((*bdt)->captureRectTranslated(), translucent, SkRegion::kIntersect_Op))
             continue;
 
         (*bdt)->capturedDamage.op(aux, SkRegion::Op::kUnion_Op);
-        anyway.op((*bdt)->m_paintAnywayTranslated, node->tData->translucent, SkRegion::kIntersect_Op);
+        anyway.op((*bdt)->m_paintAnywayTranslated, translucent, SkRegion::kIntersect_Op);
         auto pass { (*bdt)->m_surfaces[ct.get()]->beginPass() };
         nodeTranslucentPass(rend, pass, aux);
-        node->tData->translucent.op(aux, SkRegion::kDifference_Op);
-        node->tData->translucent.op(anyway, SkRegion::kUnion_Op);
+        translucent.op(aux, SkRegion::kDifference_Op);
+        translucent.op(anyway, SkRegion::kUnion_Op);
     }
 
-    nodeTranslucentPass(rend, pass, node->tData->translucent);
+    nodeTranslucentPass(rend, pass, translucent);
 renderOpaque:
 
     if (node->tData->opaque.isEmpty())
         goto renderChildren;
 
-    rend->tData->opaque.op(ct->m_damage, SkRegion::kIntersect_Op);
-    rend->tData->opaque.op(rend->tData->opaqueOverlay, SkRegion::kDifference_Op);
+    opaque.op(rend->tData->opaque, ct->m_damage, SkRegion::kIntersect_Op);
+    opaque.op(rend->tData->opaqueOverlay, SkRegion::kDifference_Op);
 
-    if (rend->tData->opaque.isEmpty())
+    if (opaque.isEmpty())
         goto renderChildren;
 
     for (auto bdt = rend->m_overlayBdts.rbegin(); bdt != rend->m_overlayBdts.rend(); bdt++)
     {
-        if (!aux.op((*bdt)->captureRectTranslated(), node->tData->opaque, SkRegion::kIntersect_Op))
+        if (!aux.op((*bdt)->captureRectTranslated(), opaque, SkRegion::kIntersect_Op))
             continue;
 
         (*bdt)->capturedDamage.op(aux, SkRegion::Op::kUnion_Op);
-        anyway.op((*bdt)->m_paintAnywayTranslated, node->tData->opaque, SkRegion::kIntersect_Op);
+        anyway.op((*bdt)->m_paintAnywayTranslated, opaque, SkRegion::kIntersect_Op);
         auto pass { (*bdt)->m_surfaces[ct.get()]->beginPass() };
         nodeOpaquePass(rend, pass, aux);
-        node->tData->opaque.op(aux, SkRegion::kDifference_Op);
-        node->tData->opaque.op(anyway, SkRegion::kUnion_Op);
+        opaque.op(aux, SkRegion::kDifference_Op);
+        opaque.op(anyway, SkRegion::kUnion_Op);
     }
 
-    nodeOpaquePass(rend, pass, node->tData->opaque);
+    nodeOpaquePass(rend, pass, opaque);
 
 renderChildren:
 

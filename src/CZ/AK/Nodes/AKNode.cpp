@@ -17,6 +17,7 @@
 #include <CZ/AK/Nodes/AKNode.h>
 #include <CZ/AK/Nodes/AKSubScene.h>
 #include <CZ/AK/Nodes/AKContainer.h>
+#include <CZ/AK/Nodes/AKWindowButtonGroup.h>
 #include <CZ/AK/Effects/AKBackgroundEffect.h>
 
 #include <CZ/Ream/RSurface.h>
@@ -123,6 +124,21 @@ void AKNode::repaint() noexcept
         t->markDirty();
 }
 
+void AKNode::setTranslation(SkIPoint translation) noexcept
+{
+    if (m_translation == translation)
+        return;
+
+    m_translation = translation;
+
+    // Without a scene, it's applied when laid out in one
+    if (m_scene && !m_flags.has(Translated))
+        m_scene->m_translatedNodes.emplace_back(this);
+
+    m_flags.add(Translated);
+    addChange(CHLayout);
+}
+
 void AKNode::setVisible(bool visible) noexcept
 {
     if (visible == this->visible())
@@ -224,6 +240,9 @@ void AKNode::setScene(AKScene *scene) noexcept
 
     auto event { std::make_shared<AKSceneChangedEvent>(m_scene, scene) };
 
+    if (m_caps.has(WindowButtonGroupBit) && scene)
+        scene->addWindowButtonGroup(static_cast<AKWindowButtonGroup*>(this));
+
     m_scene.reset(scene);
 
     if (scene)
@@ -238,6 +257,10 @@ void AKNode::setScene(AKScene *scene) noexcept
 void AKNode::propagateScene(AKScene *scene) noexcept
 {
     CZCore::Get()->postEvent(std::make_shared<AKSceneChangedEvent>(m_scene, scene), *this);
+
+    if (m_caps.has(WindowButtonGroupBit) && scene)
+        scene->addWindowButtonGroup(static_cast<AKWindowButtonGroup*>(this));
+
     m_scene.reset(scene);
 
     for (AKNode *child : m_children)
@@ -289,6 +312,7 @@ void AKNode::setParentPrivate(AKNode *parent, bool handleChanges, bool ignoreSlo
 
             YGNodeRemoveChild(m_parent->layout().m_node, layout().m_node);
         }
+        m_parent->m_childrenVersion++;
         auto next = m_parent->m_children.erase(m_parent->m_children.begin() + m_parentLink);
         for (; next != m_parent->m_children.end(); next++) (*next)->m_parentLink--;
 
@@ -302,6 +326,7 @@ void AKNode::setParentPrivate(AKNode *parent, bool handleChanges, bool ignoreSlo
     {
         m_parentLink = parent->children(true).size();
         parent->m_children.push_back(this);
+        parent->m_childrenVersion++;
 
         if (isBackgroundEffect)
         {
@@ -513,6 +538,7 @@ void AKNode::insertBefore(AKNode *other) noexcept
 
             if (!isBackgroundEffect)
                 YGNodeInsertChild(m_parent->layout().m_node, layout().m_node, m_parentLink);
+            m_parent->m_childrenVersion++;
             auto next = m_parent->m_children.insert(m_parent->m_children.begin() + m_parentLink, this) + 1;
             for (; next != m_parent->m_children.end(); next++) (*next)->m_parentLink++;
 
@@ -597,6 +623,7 @@ void AKNode::insertAfter(AKNode *other) noexcept
             if (!isBackgroundEffect)
                 YGNodeInsertChild(m_parent->layout().m_node, layout().m_node, m_parentLink);
 
+            m_parent->m_childrenVersion++;
             auto next = m_parent->m_children.insert(m_parent->m_children.begin() + m_parentLink, this) + 1;
             for (; next != m_parent->m_children.end(); next++) (*next)->m_parentLink++;
 
@@ -846,11 +873,12 @@ void AKNode::innerBounds(SkRect *out) noexcept
     out->fBottom += layout().calculatedPadding(YGEdgeBottom);
 }
 
-AKContainer         *AKNode::asContainer()          noexcept { return dynamic_cast<AKContainer*>(this); }
-AKRenderable        *AKNode::asRenderable()         noexcept { return dynamic_cast<AKRenderable*>(this); }
-AKBackgroundEffect  *AKNode::asBackgroundEffect()   noexcept { return dynamic_cast<AKBackgroundEffect*>(this); }
-AKBakeable          *AKNode::asBakeable()           noexcept { return dynamic_cast<AKBakeable*>(this); }
-AKSubScene          *AKNode::asSubScene()           noexcept { return dynamic_cast<AKSubScene*>(this); }
+// Asked for several times per node and frame: the caps say it, dynamic_cast is much slower
+AKContainer         *AKNode::asContainer()          noexcept { return m_caps.has(ContainerBit)          ? static_cast<AKContainer*>(this)        : nullptr; }
+AKRenderable        *AKNode::asRenderable()         noexcept { return m_caps.has(RenderableBit)         ? static_cast<AKRenderable*>(this)       : nullptr; }
+AKBackgroundEffect  *AKNode::asBackgroundEffect()   noexcept { return m_caps.has(BackgroundEffectBit)   ? static_cast<AKBackgroundEffect*>(this) : nullptr; }
+AKBakeable          *AKNode::asBakeable()           noexcept { return m_caps.has(BakeableBit)           ? static_cast<AKBakeable*>(this)         : nullptr; }
+AKSubScene          *AKNode::asSubScene()           noexcept { return m_caps.has(SubSceneBit)           ? static_cast<AKSubScene*>(this)         : nullptr; }
 
 void AKNode::setSlot(AKNode *slot) noexcept
 {

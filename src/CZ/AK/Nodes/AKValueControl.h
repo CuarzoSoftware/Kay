@@ -57,6 +57,9 @@ protected:
     /** @brief The value set when @p value is dragged to, e.g. to make it stick to a center. */
     virtual SkScalar snapped(SkScalar value) const noexcept { return value; }
 
+    /** @brief The value changed, whoever changed it. Calls redraw() by default: for controls that show it some other way. */
+    virtual void valueChanged() noexcept { redraw(); }
+
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
     void pointerMoveEvent(const CZPointerMoveEvent &e) override;
 

@@ -166,6 +166,12 @@ private:
     SkRegion            m_translucent;
     SkRegion            m_damageRing[AK_MAX_BUFFER_AGE];
     UInt32              m_damageIndex { 0 };
+
+    // To skip what didn't change, see AKScene::checkSubtree()
+    UInt64              m_frame { 1 };          // AKScene::render() calls
+    SkIRect             m_checkedViewport {};
+    bool                m_checkedClip { false };
+    bool                m_checkedInvisible { false };
     bool                m_isDirty { false };
     bool                m_needsFullRepaint { true };
 

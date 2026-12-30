@@ -3,7 +3,6 @@
 
 #include <CZ/AK/AK.h>
 #include <bitset>
-#include <vector>
 
 /**
  * @brief Tracks changes of a node using a bitset.
@@ -36,11 +35,7 @@ public:
     template<typename... Changes>
     constexpr bool testAnyOf(Changes...changes) const noexcept
     {
-        const std::vector<size_t> &vec = {changes...};
-        for (const auto ch : vec)
-            if (test(ch))
-                return true;
-        return false;
+        return (test(size_t(changes)) || ...);
     }
 };
 

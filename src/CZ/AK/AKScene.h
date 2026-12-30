@@ -122,6 +122,13 @@ public:
      */
     MSurface *window() const noexcept;
 
+    /**
+     * @brief The window buttons in the scene, wherever they are in it.
+     *
+     * Kept as they're added and removed, so asking for them on every frame is cheap.
+     */
+    std::vector<AKWindowButtonGroup*> windowButtonGroups() const noexcept;
+
 protected:
     bool event(const CZEvent &event) noexcept override;
 private:
@@ -129,11 +136,17 @@ private:
     friend class AKNode;
     friend class AKSubScene;
     friend class MSurface;
+    friend class AKWindowButtonGroup;
     static std::shared_ptr<AKScene> MakeSubScene() noexcept;
     AKScene(bool isSubScene) noexcept;
     bool validateTarget(std::shared_ptr<AKTarget> target) noexcept;
     void layoutTree() noexcept;
     void setupInvisibleRegion() noexcept;
+    void applyTranslations() noexcept;
+    void checkTree() noexcept;
+    bool checkSubtree(AKNode *node, bool comparable) noexcept;
+    bool isIdle(const AKNode *node) const noexcept;
+    void addWindowButtonGroup(AKWindowButtonGroup *group) noexcept;
     void treeNotifyBegin() noexcept;
     void notifyBegin(AKNode *node);
     void calculateTreeDamage() noexcept;
@@ -145,6 +158,13 @@ private:
     std::shared_ptr<RPass> pass;
     std::vector<AKTarget*> m_targets;
     CZWeak<AKNode> m_root;
+
+    // The one of the last render() call: only for comparing it, may be gone
+    const AKTarget *m_lastTarget { nullptr };
+
+    // Moved since the last frame, see AKNode::setTranslation()
+    std::vector<CZWeak<AKNode>> m_translatedNodes;
+    std::vector<CZWeak<AKWindowButtonGroup>> m_windowButtonGroups;
 
     struct Window
     {
@@ -166,6 +186,7 @@ private:
     void addNodeDamage(AKNode &node, const SkRegion &damage) noexcept;
     void createOrAssignTargetDataForNode(AKNode *node) noexcept;
     void calculateNewDamage(AKNode *node);
+    void calculateNodeDamage(AKNode *node);
     void updateDamageRing() noexcept;
     void updateDamageTrackers() noexcept;
     void backgroundPass(std::shared_ptr<RPass> pass, SkRegion &region) noexcept;

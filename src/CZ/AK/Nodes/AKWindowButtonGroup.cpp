@@ -15,6 +15,12 @@ using namespace CZ;
 AKWindowButtonGroup::AKWindowButtonGroup(AKNode *parent) noexcept :
     AKContainer(YGFlexDirectionRow, true, parent)
 {
+    m_caps |= WindowButtonGroupBit;
+
+    // Already added to a scene by the base class: from now on AKNode tells it
+    if (scene())
+        scene()->addWindowButtonGroup(this);
+
     layout().setGap(YGGutterAll, AKTheme::WindowButtonGap);
     layout().setHeight(AKTheme::WindowButtonSize.height());
 

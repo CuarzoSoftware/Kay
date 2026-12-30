@@ -21,7 +21,7 @@ void AKValueControl::setValue(SkScalar value) noexcept
         return;
 
     m_value = value;
-    redraw();
+    valueChanged();
 }
 
 SkScalar AKValueControl::position() const noexcept

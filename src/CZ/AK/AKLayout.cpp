@@ -134,7 +134,9 @@ void AKLayout::applyTree(AKNode *node)
     node->m_flags.remove(AKNode::Shown);
 
     const bool updateScale { node->parent()->m_flags.has(AKNode::ChildrenNeedScaleUpdate) };
-    const bool updateRect { shown || node->parent()->m_flags.has(AKNode::ChildrenNeedPosUpdate) || YGNodeGetHasNewLayout(node->layout().m_node) };
+    const bool translated { node->m_flags.has(AKNode::Translated) };
+    node->m_flags.remove(AKNode::Translated);
+    const bool updateRect { shown || translated || node->parent()->m_flags.has(AKNode::ChildrenNeedPosUpdate) || YGNodeGetHasNewLayout(node->layout().m_node) };
 
     if (!updateScale && !updateRect)
         return;
@@ -147,8 +149,8 @@ void AKLayout::applyTree(AKNode *node)
     {
         const auto parentWorldPos { node->layout().anchorNode() ? node->layout().anchorNode()->worldRect().topLeft() : node->parent()->worldRect().topLeft() };
         const auto newWorldRect = SkIRect::MakeXYWH(
-            parentWorldPos.x() + SkScalarFloorToInt(node->layout().calculatedLeft()),
-            parentWorldPos.y() + SkScalarFloorToInt(node->layout().calculatedTop()),
+            parentWorldPos.x() + SkScalarFloorToInt(node->layout().calculatedLeft()) + node->m_translation.x(),
+            parentWorldPos.y() + SkScalarFloorToInt(node->layout().calculatedTop()) + node->m_translation.y(),
             SkScalarRoundToInt(node->layout().calculatedWidth()),
             SkScalarRoundToInt(node->layout().calculatedHeight()));
 

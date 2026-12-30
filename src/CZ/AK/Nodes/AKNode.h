@@ -212,6 +212,7 @@ public:
         BakeableBit             = static_cast<UInt8>(1) << 2, ///< The node is an AKBakeable.
         SubSceneBit             = static_cast<UInt8>(1) << 3, ///< The node is an AKSubScene.
         BackgroundEffectBit     = static_cast<UInt8>(1) << 4, ///< The node is an AKBackgroundEffect.
+        WindowButtonGroupBit    = static_cast<UInt8>(1) << 5, ///< The node is an AKWindowButtonGroup.
     };
 
     /**
@@ -493,7 +494,11 @@ public:
     /**
      * @brief Clears the renderedOnLastTarget() flag.
      */
-    void clearRenderedOnLastTarget() noexcept { m_flags.remove(RenderedOnLastTarget); }
+    void clearRenderedOnLastTarget() noexcept
+    {
+        m_flags.remove(RenderedOnLastTarget);
+        m_flags.add(Revisit); // Set again the next time a scene goes through it, even if nothing changed
+    }
 
     /**
      * @brief The target currently being rendered by the scene, or `nullptr` outside AKScene::render().
@@ -509,6 +514,21 @@ public:
 
     /** @brief The Flexbox (Yoga) layout of the node. */
     AKLayout &layout() noexcept { return m_layout; }
+
+    /**
+     * @brief Moves the node, with everything in it, from where its layout puts it.
+     *
+     * The layout isn't calculated again (nor anything around the node moved): it's how to move something
+     * on every frame, e.g. a playhead, instead of changing its position with AKLayout::setPosition().
+     *
+     * worldRect() includes it from the next frame on. The positions of layout() don't.
+     *
+     * @param translation The distance, in logical coordinates. (0, 0) by default.
+     */
+    void setTranslation(SkIPoint translation) noexcept;
+
+    /** @brief The distance set with setTranslation(). */
+    SkIPoint translation() const noexcept { return m_translation; }
 
     /**
      * @brief The node rect in world coordinates, calculated during AKScene::render().
@@ -885,6 +905,7 @@ private:
     friend class AKTarget;
     friend class AKScene;
     friend class AKLayout;
+    friend class AKWindowButtonGroup;
 
     enum Flags : UInt32
     {
@@ -898,7 +919,9 @@ private:
         ChildrenNeedScaleUpdate     = 1 << 10,
         Skip                        = 1 << 11,
         KeyboardFocusable           = 1 << 12,
-        Shown                       = 1 << 13  // Made visible again: see AKLayout::applyTree()
+        Shown                       = 1 << 13, // Made visible again: see AKLayout::applyTree()
+        Revisit                     = 1 << 14, // Not skipped by the next AKScene::render(), see AKScene::checkSubtree()
+        Translated                  = 1 << 15  // See setTranslation()
     };
 
     /* Created by AKScene when the node is presented on the target for the first time */
@@ -929,6 +952,32 @@ private:
 
         // visible state in the last AKScene::render() call on this target
         bool visible { true };
+
+        /* What AKScene::checkSubtree() compares, as it was in the last AKScene::render() call on this target */
+
+        UInt64 checkedFrame { 0 };      // AKTarget::m_frame then
+        SkIRect checkedRect {};
+        UInt64 checkedChildren { 0 };   // m_childrenVersion
+        SkRegion checkedOpaque, checkedInvisible;
+        bool checkedVisible { false };
+        bool checkedSkip { false };
+
+        // Nothing changed in the node nor below it since the last frame
+        bool idle { false };
+
+        // The node and all of its descendants, relative to the target viewport
+        SkIRect subtreeRect {};
+
+        /* What came out of an idle subtree the last time the scene went through it, and what it came
+         * from (all within subtreeRect). If that's still the same there's no need to go through it. */
+        struct Result
+        {
+            SkRegion clip, opaqueAbove, invisibleAbove; // From
+            bool parentVisible { false };
+            SkRegion opaque, shown;                     // Out
+        };
+
+        std::unique_ptr<Result> result;
     };
 
     AKNode(AKNode *parent = nullptr) noexcept;
@@ -972,10 +1021,14 @@ private:
     AKNode *m_parent {};
     size_t m_parentLink {}; // Index of parent->children()
     std::vector<AKNode*> m_children;
+    UInt64 m_childrenVersion { 0 }; // Incremented each time m_children changes
     bool m_beingDestroyed { false }; // Suppresses child signals while this node is destroyed.
 
     // Yoga layout
     AKLayout m_layout { *this };
+
+    // See setTranslation()
+    SkIPoint m_translation { 0, 0 };
 
     // Rect in world coordinates
     SkIRect m_worldRect {};
