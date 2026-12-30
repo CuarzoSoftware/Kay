@@ -117,6 +117,16 @@ public:
     void setAsyncImageProvider(AsyncImageProvider provider, bool keepImage = false) noexcept;
 
     /**
+     * @brief Asks the provider for the image already, though the frame isn't in view yet (e.g. a cell
+     *        about to be scrolled into it: see AKGridView).
+     *
+     * Providers are asked when the frame is shown otherwise. Call it once it's laid out.
+     *
+     * @param scale Of the screen it'll be shown on.
+     */
+    void requestImage(Int32 scale) noexcept;
+
+    /**
      * @brief Retrieves the source rect transform.
      *
      * @note This represents the transform that the source image already has.
@@ -203,7 +213,7 @@ protected:
     Int32 m_providerScale { 0 }; // And the screen scale
     Int32 m_lastPixels { 0 };    // Drawn pixel size on the last frame (to detect animations)
     bool m_recheckPending { false };
-    void updateProvidedImage() noexcept;
+    void updateProvidedImage(Int32 scale) noexcept;
     std::optional<SkRect> m_srcRect;
     SkScalar m_scale { 1.f };
     CZTransform m_transform { CZTransform::Normal };

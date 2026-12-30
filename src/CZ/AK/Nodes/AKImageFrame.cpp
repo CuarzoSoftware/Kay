@@ -60,7 +60,13 @@ void AKImageFrame::imageProvided(std::shared_ptr<RImage> image) noexcept
     addChange(CHImage);
 }
 
-void AKImageFrame::updateProvidedImage() noexcept
+void AKImageFrame::requestImage(Int32 scale) noexcept
+{
+    if ((m_provider || m_asyncProvider) && !worldRect().isEmpty())
+        updateProvidedImage(scale);
+}
+
+void AKImageFrame::updateProvidedImage(Int32 scale) noexcept
 {
     // The size the image is drawn at (like the dst rect calculated below), in logical units: for
     // Contain/Cover from the current image's proportions (square until there's one).
@@ -79,7 +85,7 @@ void AKImageFrame::updateProvidedImage() noexcept
         drawn = SkSize::Make(std::round(image.width() * s), std::round(image.height() * s));
     }
 
-    const Int32 scale { std::max(1, AKNode::scale()) };
+    scale = std::max(1, scale);
     const Int32 pixels { std::max(1, Int32(std::max(drawn.width(), drawn.height())) * scale) };
     const bool changing { pixels != m_lastPixels };
     m_lastPixels = pixels;
@@ -195,11 +201,16 @@ void AKImageFrame::onSceneBegin()
 
     // Scale specific image: for the size it's drawn at on this screen (see setImageProvider()).
     if (m_provider || m_asyncProvider)
-        updateProvidedImage();
+        updateProvidedImage(AKNode::scale());
 
     if (!m_image)
     {
         invisibleRegion.setRect(AK_IRECT_INF);
+
+        // It had one: erased
+        if (changes().test(CHImage))
+            addDamage(AK_IRECT_INF);
+
         return;
     }
 

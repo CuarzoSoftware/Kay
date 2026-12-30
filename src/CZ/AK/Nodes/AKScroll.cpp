@@ -76,6 +76,34 @@ void AKScroll::setOffsetY(Int32 y) noexcept
     applyConstraints();
 }
 
+void AKScroll::glideTo(SkScalar x, SkScalar y) noexcept
+{
+    calculateContentBounds();
+    bool moves { false };
+
+    for (int axis = 0; axis < 2; axis++)
+    {
+        SkScalar min, max;
+        scrollRange(axis, min, max);
+        const SkScalar target { std::clamp(axis == 0 ? x : y, min, max) };
+
+        if (std::abs(target - offset(axis)) < 0.5f)
+            continue;
+
+        m_axes[axis].phase = Axis::Phase::Wheel;
+        m_axes[axis].wheelTarget = target;
+        m_axes[axis].vel = 0.f;
+        moves = true;
+    }
+
+    if (!moves)
+        return;
+
+    m_lastTickUs = CZTime::Us();
+    m_ticker.start();
+    repaint();
+}
+
 void AKScroll::setOffsetXPercent(SkScalar x) noexcept
 {
     if (x < 0.f) x = 0.f;
@@ -437,10 +465,10 @@ void AKScroll::pointerScrollEvent(const CZPointerScrollEvent &e)
     const SkScalar speed { AKTheme::ScrollKineticSpeed * (source == CZPointerScrollEvent::Wheel ? 4.f : 1.f) };
 
     // Finger sources send 0 when the fingers are lifted (kinetic stop).
-    if (e.hasX)
+    if (e.hasX && m_scrollAxes[0])
         scrollAxis(0, -e.axes.x() * speed, source, source == CZPointerScrollEvent::Finger && e.axes.x() == 0.f);
 
-    if (e.hasY)
+    if (e.hasY && m_scrollAxes[1])
         scrollAxis(1, -e.axes.y() * speed, source, source == CZPointerScrollEvent::Finger && e.axes.y() == 0.f);
 
     repaint();

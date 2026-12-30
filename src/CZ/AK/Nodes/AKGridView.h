@@ -54,6 +54,9 @@ public:
     /** @brief Rows created beyond the visible ones (above and below), ready while scrolling. */
     static constexpr size_t OverscanRows { 1 };
 
+    /** @brief The same in a single row (see setSingleRow()), in batches at each side. */
+    static constexpr size_t OverscanBatches { 2 };
+
     /** @brief Creates a cell (owned by the grid). Called when more cells are needed. */
     std::function<std::unique_ptr<AKNode>()> makeCell;
 
@@ -79,6 +82,15 @@ public:
      */
     void setMinContentWidth(SkScalar width) noexcept;
     SkScalar minContentWidth() const noexcept { return m_minContentWidth; }
+
+    /**
+     * @brief All the cells in a single row, scrolled horizontally (e.g. a strip of thumbnails).
+     *
+     * Only the batches in view exist, like the rows of a grid: give them a few columns
+     * (setBatchSize()). A mouse wheel scrolls it too.
+     */
+    void setSingleRow(bool single) noexcept;
+    bool singleRow() const noexcept { return m_singleRow; }
 
     /**
      * @brief Fills each row (its whole width, the spacing below it included) with @p color.
@@ -148,6 +160,7 @@ protected:
 
     void layoutEvent(const CZLayoutEvent &e) override;
     void onSceneBegin() override;
+    void pointerScrollEvent(const CZPointerScrollEvent &e) override;
 
 private:
     // The whole content's size: what AKScroll scrolls. Holds the cells.
@@ -175,23 +188,25 @@ private:
     void updateCells() noexcept;
     void updateContentSize() noexcept;
     void applyPendingScroll() noexcept;
+    void requestImages() noexcept;
     size_t chunks() const noexcept;                       // Batches per batch row
     size_t chunkColumns(size_t chunk) const noexcept;     // Columns of that chunk
     void releaseBatch(size_t key) noexcept;
     void bindBatch(Batch &batch, size_t batchRow, size_t chunk) noexcept;
     void dropBatches() noexcept;
     SkScalar contentHeight() const noexcept;
+    SkScalar singleRowWidth() const noexcept;
 
     Content m_content { *this };
     std::vector<std::unique_ptr<Batch>> m_batches;               // Every batch created
     std::unordered_map<size_t, Batch*> m_visibleBatches;         // In use, by batchRow * chunks() + chunk
-    std::unordered_map<size_t, std::vector<Batch*>> m_freeBatches; // Hidden, by chunk (they differ in width)
+    std::unordered_map<size_t, std::vector<Batch*>> m_freeBatches; // Hidden, by columns (the last chunk of a row may have less)
     std::unordered_map<size_t, AKNode*> m_visible;               // Cells in use, by item index
     size_t m_builtColumns { 0 };                                 // Grid columns the batches were built for
     size_t m_batchRows { 1 }, m_batchColumns { 0 };
     std::optional<CZAdaptiveColor> m_rowBackground;
     std::optional<std::pair<CZAdaptiveColor, CZAdaptiveColor>> m_rowColors;
-    bool m_fillWidth { false };
+    bool m_fillWidth { false }, m_singleRow { false };
     SkSize m_cellSize { 64.f, 64.f };
     SkScalar m_columnSpacing { 0.f }, m_rowSpacing { 0.f }, m_padding { 0.f };
     SkScalar m_minContentWidth { 0.f };

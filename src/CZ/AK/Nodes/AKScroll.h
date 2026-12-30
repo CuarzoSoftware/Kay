@@ -66,14 +66,37 @@ public:
      */
     void reveal(const AKNode &node, SkScalar marginY = 0.f) noexcept;
 
+    /**
+     * @brief Scrolls to an offset gliding, like a wheel step does (see setOffset() to do it at once).
+     *
+     * It's clamped to the content as it grows or shrinks meanwhile.
+     */
+    void glideTo(SkScalar x, SkScalar y) noexcept;
+
+    /**
+     * @brief The axes the user can scroll, with the pointer. Both by default.
+     *
+     * Turn off the one a scroll isn't for when it's inside of another one that scrolls along it (or has
+     * one inside), e.g. vertical lists side by side in a horizontal scroll: each one takes its own axis.
+     */
+    void setScrollAxes(bool horizontal, bool vertical) noexcept { m_scrollAxes[0] = horizontal; m_scrollAxes[1] = vertical; }
+
     /** @brief The bottom-edge scroll bar. */
     AKScrollBar &horizontalBar() noexcept
+    {
+        return m_hBar;
+    }
+    const AKScrollBar &horizontalBar() const noexcept
     {
         return m_hBar;
     }
 
     /** @brief The right-edge scroll bar. */
     AKScrollBar &verticalBar() noexcept
+    {
+        return m_vBar;
+    }
+    const AKScrollBar &verticalBar() const noexcept
     {
         return m_vBar;
     }
@@ -151,6 +174,7 @@ protected:
     void notifyOffset() noexcept; // Emits onOffsetChanged if the offset changed
     SkPoint m_notifiedOffset { 0.f, 0.f };
     bool m_keyboardScrolling { true };
+    bool m_scrollAxes[2] { true, true };
 
     AKContainer m_slot;
     SkIRect m_contentBounds { 0, 0, 0, 0 };

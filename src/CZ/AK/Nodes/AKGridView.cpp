@@ -1,5 +1,7 @@
 #include <CZ/AK/Nodes/AKGridView.h>
+#include <CZ/AK/Nodes/AKImageFrame.h>
 #include <CZ/Core/Events/CZLayoutEvent.h>
+#include <CZ/Core/Events/CZPointerScrollEvent.h>
 #include <algorithm>
 #include <cmath>
 
@@ -160,6 +162,18 @@ void AKGridView::setFillWidth(bool fill) noexcept
     updateCells();
 }
 
+void AKGridView::setSingleRow(bool single) noexcept
+{
+    if (m_singleRow == single)
+        return;
+
+    m_singleRow = single;
+    m_content.layout().setMinWidth(m_minContentWidth);
+    dropBatches();
+    updateContentSize();
+    updateCells();
+}
+
 void AKGridView::setRowColors(std::optional<std::pair<CZAdaptiveColor, CZAdaptiveColor>> colors) noexcept
 {
     m_rowColors = colors;
@@ -172,9 +186,17 @@ size_t AKGridView::columns() const noexcept
     if (m_fillWidth)
         return 1;
 
+    if (m_singleRow)
+        return std::max<size_t>(1, m_count);
+
     const SkScalar width { std::max(layout().calculatedWidth(), m_minContentWidth) - 2.f * m_padding };
     const SkScalar step { m_cellSize.width() + m_columnSpacing };
     return std::max<size_t>(1, size_t(std::floor((width + m_columnSpacing) / step)));
+}
+
+SkScalar AKGridView::singleRowWidth() const noexcept
+{
+    return 2.f * m_padding + m_count * m_cellSize.width() + (m_count > 0 ? (m_count - 1) * m_columnSpacing : 0.f);
 }
 
 SkScalar AKGridView::contentHeight() const noexcept
@@ -240,10 +262,12 @@ void AKGridView::applyPendingScroll() noexcept
     if (!m_scrollTo)
         return;
 
-    // Laid out at its full height first (the scroll range follows the content's size): tried again then
+    // Laid out at its full height first (the scroll range follows the content's size): tried again
+    // then. Never laid out, its size is NaN
     const SkScalar viewHeight { layout().calculatedHeight() };
 
-    if (viewHeight <= 0.f || std::abs(m_content.layout().calculatedHeight() - contentHeight()) > 0.5f)
+    if (!(viewHeight > 0.f) || !(std::abs(m_content.layout().calculatedHeight() - contentHeight()) <= 0.5f) ||
+        (m_singleRow && !(m_content.layout().calculatedWidth() >= singleRowWidth() - 1.f)))
     {
         m_dirty = true;
         repaint();
@@ -252,6 +276,12 @@ void AKGridView::applyPendingScroll() noexcept
 
     const SkRect rect { cellRect(*m_scrollTo) };
     m_scrollTo.reset();
+
+    if (m_singleRow)
+    {
+        reveal(SkRect::MakeXYWH(rect.x(), 0.f, rect.width(), 1.f), std::min(m_columnSpacing, m_padding));
+        return;
+    }
 
     const SkScalar top { -offsetY() };
 
@@ -264,6 +294,9 @@ void AKGridView::applyPendingScroll() noexcept
 void AKGridView::updateContentSize() noexcept
 {
     m_content.layout().setHeight(contentHeight());
+
+    if (m_singleRow)
+        m_content.layout().setMinWidth(singleRowWidth());
 }
 
 size_t AKGridView::chunks() const noexcept
@@ -297,7 +330,7 @@ void AKGridView::releaseBatch(size_t key) noexcept
             m_visible.erase((batch->batchRow * m_batchRows + r) * cols + batch->chunk * per + c);
 
     batch->setVisible(false);
-    m_freeBatches[batch->chunk].push_back(batch);
+    m_freeBatches[batch->columns].push_back(batch);
     m_visibleBatches.erase(it);
 }
 
@@ -404,6 +437,7 @@ void AKGridView::layoutEvent(const CZLayoutEvent &e)
 void AKGridView::onSceneBegin()
 {
     AKScroll::onSceneBegin();
+    requestImages();
 
     if (!m_dirty)
         return;
@@ -414,11 +448,32 @@ void AKGridView::onSceneBegin()
     applyPendingScroll();
 }
 
+static void RequestImages(AKNode &node, Int32 scale) noexcept
+{
+    if (!node.visible())
+        return;
+
+    if (auto *frame { dynamic_cast<AKImageFrame*>(&node) })
+        frame->requestImage(scale);
+
+    for (AKNode *child : node.children(true))
+        RequestImages(*child, scale);
+}
+
+void AKGridView::requestImages() noexcept
+{
+    // Of the cells ready beyond the view: there once they're scrolled in, instead of blank at first
+    for (const auto &[key, batch] : m_visibleBatches)
+        if (!SkIRect::Intersects(batch->worldRect(), worldRect()))
+            for (const auto &cell : batch->cells)
+                RequestImages(*cell, scale());
+}
+
 void AKGridView::updateCells() noexcept
 {
     const SkScalar viewHeight { layout().calculatedHeight() };
 
-    if (m_count == 0 || viewHeight <= 0.f || layout().calculatedWidth() <= 0.f || !makeCell)
+    if (m_count == 0 || !(viewHeight > 0.f) || !(layout().calculatedWidth() > 0.f) || !makeCell)
     {
         for (auto it = m_visibleBatches.begin(); it != m_visibleBatches.end(); it = m_visibleBatches.begin())
             releaseBatch(it->first);
@@ -445,18 +500,31 @@ void AKGridView::updateCells() noexcept
     const Int64 lastBatchRow { lastRow < 0 ? -1 : lastRow / Int64(m_batchRows) };
     const size_t chunkCount { chunks() };
 
+    // In a single row, the chunks in view (and a few more at each side). Else all of them
+    Int64 firstChunk { 0 }, lastChunk { Int64(chunkCount) - 1 };
+
+    if (m_singleRow)
+    {
+        const size_t per { m_batchColumns == 0 ? cols : std::min(m_batchColumns, cols) };
+        const SkScalar stepX { (cellWidth() + m_columnSpacing) * per };
+        const SkScalar left { -offsetX() - m_padding };
+        firstChunk = std::clamp<Int64>(Int64(std::floor(left / stepX)) - Int64(OverscanBatches), 0, lastChunk);
+        lastChunk = std::clamp<Int64>(Int64(std::floor((left + layout().calculatedWidth()) / stepX)) + Int64(OverscanBatches), 0, lastChunk);
+    }
+
     // Those out of view become free
     std::vector<size_t> out;
 
     for (const auto &[key, batch] : m_visibleBatches)
-        if (Int64(batch->batchRow) < firstBatchRow || Int64(batch->batchRow) > lastBatchRow)
+        if (Int64(batch->batchRow) < firstBatchRow || Int64(batch->batchRow) > lastBatchRow ||
+            Int64(batch->chunk) < firstChunk || Int64(batch->chunk) > lastChunk)
             out.push_back(key);
 
     for (size_t key : out)
         releaseBatch(key);
 
     for (Int64 br = firstBatchRow; br <= lastBatchRow; br++)
-        for (size_t chunk = 0; chunk < chunkCount; chunk++)
+        for (size_t chunk = size_t(firstChunk); chunk <= size_t(lastChunk); chunk++)
         {
             const size_t key { size_t(br) * chunkCount + chunk };
 
@@ -464,7 +532,7 @@ void AKGridView::updateCells() noexcept
                 continue;
 
             Batch *batch;
-            auto &free { m_freeBatches[chunk] };
+            auto &free { m_freeBatches[chunkColumns(chunk)] };
 
             if (!free.empty())
             {
@@ -503,4 +571,21 @@ void AKGridView::updateCells() noexcept
             batch->setVisible(true);
             bindBatch(*batch, size_t(br), chunk);
         }
+}
+
+void AKGridView::pointerScrollEvent(const CZPointerScrollEvent &e)
+{
+    // A mouse wheel over a strip: along it
+    if (m_singleRow && e.source != CZPointerScrollEvent::Finger && e.hasY && e.axes.x() == 0.f)
+    {
+        CZPointerScrollEvent along { e };
+        std::swap(along.hasX, along.hasY);
+        along.axes = { e.axes.y(), 0.f };
+        along.axesDiscrete = { e.axesDiscrete.y(), 0 };
+        AKScroll::pointerScrollEvent(along);
+        AKContainer::pointerScrollEvent(e);
+        return;
+    }
+
+    AKScroll::pointerScrollEvent(e);
 }
