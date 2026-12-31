@@ -2,6 +2,7 @@
 #define CZ_AKWEBVIEW_H
 
 #include <CZ/AK/Nodes/AKRenderable.h>
+#include <CZ/AK/AKTextInputClient.h>
 #include <CZ/Core/CZSignal.h>
 #include <CZ/Core/CZTimer.h>
 #include <CZ/skia/core/SkPoint.h>
@@ -67,6 +68,7 @@ namespace CZ
     };
 
     class AKWebView;
+    class AKWebInput;
 }
 
 /**
@@ -83,7 +85,7 @@ namespace CZ
  * functions, so it doesn't depend on Marco. Pinching with a touchpad zooms the page around the pointer, unless the page
  * uses it for something else (e.g. a map). The rest of the WebKit API is available with webView().
  */
-class CZ::AKWebView : public AKRenderable
+class CZ::AKWebView : public AKRenderable, public AKTextInputClient
 {
 public:
     /// @param related A view opened by that one's page (see createView), nullptr for a new one.
@@ -164,6 +166,22 @@ public:
     CZSignal<bool> onFullscreenRequest;
     CZSignal<> onCloseRequest;   ///< The page closed itself
 
+    /** @name Input methods
+     *
+     * For the field of the page being edited, see AKTextInputClient. */
+    ///@{
+    bool editing() const noexcept override;
+    bool multiline() const noexcept override { return false; } ///< WebKit doesn't tell
+    bool passwordMode() const noexcept override;
+    InputPurpose inputPurpose() const noexcept override;
+    InputContext inputContext(size_t maxSize) const noexcept override;
+    bool changedByInput() const noexcept override;
+    void applyInput(const InputEdit &edit) noexcept override;
+    UInt32 compositionsEnded() const noexcept override;
+    void endComposition() noexcept override;
+    SkRect caretWorldRect() const noexcept override;
+    ///@}
+
     /// Frames of the page drawn since it was made, and the area of their damage in buffer pixels (for tests).
     /// Late: drawn more than one and a half frames (at 60 Hz) after the previous one.
     struct Stats { UInt64 submitted {}, drawn {}, imported {}, fences {}, shm {}, damagedPx {}, totalPx {}, lastDrawnUs {}, late {}, longestGapUs {}; };
@@ -215,6 +233,7 @@ private:
 
     WebKitWebView *m_web { nullptr };
     WPEView *m_view { nullptr };
+    std::unique_ptr<AKWebInput> m_input;
 
     WPEBuffer *m_buffer { nullptr }; // The one shown: WebKit doesn't draw on it until it's released
     std::shared_ptr<RImage> m_image; // Its image

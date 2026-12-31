@@ -65,6 +65,7 @@ namespace CZ
     class AKTextCaret;
     class AKText;
     class AKCoreTextEditor; /* Text display with selection and optional editing (no chrome) */
+    class AKTextInputClient; /* What an input method can write in */
     class AKEmojiCatalog;
     class AKEmojiPicker; /* Chooses an emoji: search, categories, skin tones */
     class AKRoundContainer;

@@ -36,6 +36,7 @@ else
         'cz-kay-webview',
         sources : files(
             'CZ/AK/Web/AKGLibLoop.cpp',
+            'CZ/AK/Web/AKWebInput.cpp',
             'CZ/AK/Web/AKWebPlatform.cpp',
             'CZ/AK/Web/AKWebView.cpp'),
         include_directories : ['.'],

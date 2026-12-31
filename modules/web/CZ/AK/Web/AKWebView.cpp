@@ -1,5 +1,6 @@
 #include <CZ/AK/Web/AKWebView.h>
 #include <CZ/AK/Web/AKGLibLoop.h>
+#include <CZ/AK/Web/AKWebInput.h>
 #include <CZ/AK/Web/AKWebPlatform.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/AK/AKLog.h>
@@ -65,6 +66,7 @@ AKWebView::AKWebView(AKNode *parent, AKWebView *related) noexcept : AKRenderable
         : s_session ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display, "network-session", s_session, nullptr)
         : g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display, nullptr));
     m_view = webkit_web_view_get_wpe_view(m_web);
+    m_input = std::make_unique<AKWebInput>(m_web);
 
     // The areas that change, instead of a rect with all of them
     if (WebKitFeatureList *features { webkit_settings_get_all_features() })
@@ -94,6 +96,7 @@ AKWebView::~AKWebView() noexcept
     g_signal_handlers_disconnect_by_data(m_web, this);
     frameDone();
     releaseBuffer();
+    m_input.reset();
     g_object_unref(m_web);
 }
 
@@ -1021,6 +1024,7 @@ void AKWebView::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
 
 void AKWebView::sendKey(const CZKeyboardKeyEvent &e) noexcept
 {
+    m_input->changedByInput = false;
     UInt32 symbol { e.symbol };
 
     // Dead keys and the Compose key: the page only gets the character they make
@@ -1036,4 +1040,39 @@ void AKWebView::sendKey(const CZKeyboardKeyEvent &e) noexcept
 
     sendEvent(wpe_event_keyboard_new(e.isPressed ? WPE_EVENT_KEYBOARD_KEY_DOWN : WPE_EVENT_KEYBOARD_KEY_UP, m_view, WPE_INPUT_SOURCE_KEYBOARD,
                                      e.ms, modifiers(), e.code + XkbCodeOffset, symbol));
+}
+
+/* --------------------------------------- Input methods --------------------------------------- */
+
+bool AKWebView::editing() const noexcept { return m_input && m_input->editing && hasKeyboardFocus(); }
+bool AKWebView::passwordMode() const noexcept { return inputPurpose() == InputPurpose::Password; }
+AKTextInputClient::InputPurpose AKWebView::inputPurpose() const noexcept { return m_input ? m_input->purpose() : InputPurpose::Normal; }
+AKTextInputClient::InputContext AKWebView::inputContext(size_t maxSize) const noexcept { return m_input ? m_input->context(maxSize) : InputContext {}; }
+bool AKWebView::changedByInput() const noexcept { return m_input && m_input->changedByInput; }
+UInt32 AKWebView::compositionsEnded() const noexcept { return m_input ? m_input->compositionsEnded : 0; }
+
+void AKWebView::applyInput(const InputEdit &edit) noexcept
+{
+    if (editing())
+        m_input->apply(edit);
+}
+
+void AKWebView::endComposition() noexcept
+{
+    if (m_input)
+        m_input->endComposition();
+}
+
+SkRect AKWebView::caretWorldRect() const noexcept
+{
+    const SkRect view { SkRect::Make(worldRect()) };
+
+    if (!m_input)
+        return view;
+
+    // In the view, even if it was scrolled out of it
+    const SkRect caret { SkRect::Make(m_input->caret).makeOffset(view.x(), view.y()) };
+    const float x { std::clamp(caret.x(), view.left(), std::max(view.left(), view.right() - caret.width())) };
+    const float y { std::clamp(caret.y(), view.top(), std::max(view.top(), view.bottom() - caret.height())) };
+    return SkRect::MakeXYWH(x, y, caret.width(), caret.height());
 }

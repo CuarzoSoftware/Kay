@@ -4,6 +4,7 @@
 #include <CZ/AK/Nodes/AKBakeable.h>
 #include <CZ/AK/Nodes/AKSolidColor.h>
 #include <CZ/AK/AKRichText.h>
+#include <CZ/AK/AKTextInputClient.h>
 #include <CZ/Core/CZAdaptive.h>
 #include <CZ/Core/CZTimer.h>
 #include <CZ/Core/CZSignal.h>
@@ -60,7 +61,7 @@
  *
  * Positions (selection, caret) are byte offsets into text() (UTF-8), always at code point boundaries.
  */
-class CZ::AKCoreTextEditor : public AKBakeable
+class CZ::AKCoreTextEditor : public AKBakeable, public AKTextInputClient
 {
 public:
     /** @brief Property change bits consumed on the next AKScene::render(). */
@@ -182,7 +183,7 @@ public:
 
     /** @brief Whether Enter inserts line breaks (Ctrl+Enter then submits). `false` by default. */
     void setMultiline(bool multiline) noexcept { m_multiline = multiline; }
-    bool multiline() const noexcept { return m_multiline; }
+    bool multiline() const noexcept override { return m_multiline; }
 
     /**
      * @brief Shows each character as a bullet (•), e.g. for passwords.
@@ -192,10 +193,10 @@ public:
     void setPasswordMode(bool enabled) noexcept;
 
     /** @brief See setPasswordMode(). */
-    bool passwordMode() const noexcept { return m_password; }
+    bool passwordMode() const noexcept override { return m_password; }
 
     /** @brief Being edited: editable() and with keyboard focus. */
-    bool editing() const noexcept;
+    bool editing() const noexcept override;
 
     /**
      * @brief Moves the keyboard focus from the field being edited to the next editable one under
@@ -310,29 +311,13 @@ public:
     /* ---------------------------------- Input methods ---------------------------------- */
 
     /**
-     * @brief What an input method (e.g. for Japanese) does to the text, see applyInput().
-     *
-     * In this order: what was being composed is removed, then the text around the caret, then @ref commit is
-     * inserted and at last @ref preedit is shown.
-     */
-    struct InputEdit
-    {
-        std::string commit;       ///< Text to insert.
-        std::string preedit;      ///< Text being composed, underlined until it's replaced by the definitive one.
-        Int32 preeditBegin { 0 }; ///< Of the caret or selection in it, in bytes. -1 in both to hide the caret.
-        Int32 preeditEnd { 0 };   ///< The other end.
-        size_t deleteBefore { 0 }; ///< Bytes to remove before the caret.
-        size_t deleteAfter { 0 }; ///< Bytes to remove after the caret.
-    };
-
-    /**
      * @brief Applies what an input method did. Only while it's editing().
      *
      * Marco calls it, with the compositor's input method. A composition is undone as a whole. Text being composed is part
      * of text(), and stays there if the editing ends or the user does something else (e.g. a click), see
      * compositionsEnded().
      */
-    void applyInput(const InputEdit &edit) noexcept;
+    void applyInput(const InputEdit &edit) noexcept override;
 
     /** @brief Whether some text is being composed, see InputEdit::preedit. */
     bool composing() const noexcept { return m_composeEnd > m_composeStart; }
@@ -342,21 +327,13 @@ public:
      *
      * The input method has to be told to start again when it changes.
      */
-    UInt32 compositionsEnded() const noexcept { return m_compositionsEnded; }
+    UInt32 compositionsEnded() const noexcept override { return m_compositionsEnded; }
 
     /** @brief The text being composed, if any, becomes definitive (e.g. the input method is gone). */
-    void endComposition() noexcept;
-
-    /** @brief The text around the caret for an input method, without what's being composed. */
-    struct InputContext
-    {
-        std::string text; ///< Part of text(), up to @p maxSize bytes.
-        size_t caret { 0 }, anchor { 0 }; ///< In @ref text.
-        bool operator==(const InputContext &) const = default;
-    };
+    void endComposition() noexcept override;
 
     /** @brief See InputContext. */
-    InputContext inputContext(size_t maxSize) const noexcept;
+    InputContext inputContext(size_t maxSize) const noexcept override;
 
     /* ------------------------------------- Emojis ------------------------------------- */
 
@@ -382,7 +359,7 @@ public:
     bool showEmojiPicker() noexcept;
 
     /** @brief Where the caret is, in scene coordinates. */
-    SkRect caretWorldRect() const noexcept;
+    SkRect caretWorldRect() const noexcept override;
 
 protected:
     void bakeEvent(const AKBakeEvent &event) override;
