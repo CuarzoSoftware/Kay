@@ -148,8 +148,10 @@ void AKNode::setVisible(bool visible) noexcept
 
     if (visible)
         m_flags.add(Shown);
-    else
-        damageTargetsAndPropagate();
+
+    /* Also when shown: if it draws nothing itself (e.g. an AKContainer without a size) its children weren't
+     * gone through while hidden, and would look like they're still where they were last shown. */
+    damageTargetsAndPropagate();
 }
 
 const AKChanges &AKNode::changes() const noexcept

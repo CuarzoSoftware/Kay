@@ -22,7 +22,14 @@ AKSubScene::AKSubScene(AKNode *parent) noexcept : AKBakeable(parent)
     m_target->layoutOnRender = false;
 
     m_target->onMarkedDirty.subscribe(this, [this](AKTarget &) {
+        // Nodes remember the targets they were on until the next frame: after moving a sub scene into
+        // one that was inside of it, each one would mark the other forever
+        if (m_markingDirty)
+            return;
+
+        m_markingDirty = true;
         addChange(CHLayout);
+        m_markingDirty = false;
         m_target->m_isDirty = false;
     });
 }

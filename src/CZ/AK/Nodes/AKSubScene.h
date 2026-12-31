@@ -50,6 +50,7 @@ private:
     void handleParentSceneNotifyBegin();
     std::shared_ptr<AKScene> m_scene { AKScene::MakeSubScene() };
     std::shared_ptr<AKTarget> m_target;
+    bool m_markingDirty { false };
     using AKNode::enableChildrenClipping; // Always true
 };
 
