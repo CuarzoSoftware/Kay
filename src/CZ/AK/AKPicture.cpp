@@ -7,10 +7,13 @@
 #include <CZ/skia/codec/SkEncodedOrigin.h>
 #include <CZ/skia/core/SkCanvas.h>
 #include <CZ/skia/core/SkImage.h>
+#include <CZ/skia/core/SkRRect.h>
 #include <CZ/skia/core/SkStream.h>
 #include <drm_fourcc.h>
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <tuple>
 
 using namespace CZ;
 
@@ -108,4 +111,48 @@ std::shared_ptr<RImage> AKPicture::MakeImage(const SkBitmap &bitmap) noexcept
     info.format = format->format();
     info.size = bitmap.dimensions();
     return RImage::MakeFromPixels(info, *format);
+}
+
+std::shared_ptr<RImage> AKPicture::Mask(SkISize size, SkScalar radius) noexcept
+{
+    static std::map<std::tuple<Int32, Int32, SkScalar>, std::weak_ptr<RImage>> masks;
+
+    if (size.isEmpty())
+        return {};
+
+    const auto key { std::make_tuple(size.width(), size.height(), radius) };
+
+    if (const auto it { masks.find(key) }; it != masks.end())
+        if (auto mask { it->second.lock() })
+            return mask;
+
+    std::erase_if(masks, [](const auto &m){ return m.second.expired(); });
+
+    // Drawn on the CPU: antialiased whatever the GPU context does
+    SkBitmap bitmap;
+
+    if (!bitmap.tryAllocPixels(SkImageInfo::Make(size, kRGBA_8888_SkColorType, kPremul_SkAlphaType)))
+        return {};
+
+    {
+        SkCanvas c { bitmap };
+        c.clear(SK_ColorTRANSPARENT);
+        SkPaint paint;
+        paint.setAntiAlias(true);
+        paint.setColor(SK_ColorWHITE);
+        c.drawRRect(SkRRect::MakeRectXY(SkRect::Make(size), radius, radius), paint);
+    }
+
+    auto mask { MakeImage(bitmap) };
+
+    if (mask)
+        masks[key] = mask;
+
+    return mask;
+}
+
+std::shared_ptr<RImage> AKPicture::CircleMask(Int32 diameter) noexcept
+{
+    diameter = std::max(diameter, 1);
+    return Mask({ diameter, diameter }, diameter / 2.f);
 }

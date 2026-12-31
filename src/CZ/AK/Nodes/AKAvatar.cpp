@@ -2,72 +2,15 @@
 #include <CZ/Ream/RCore.h>
 #include <CZ/Ream/RDevice.h>
 #include <CZ/Ream/RImage.h>
-#include <CZ/Ream/RSurface.h>
-#include <CZ/Ream/RPass.h>
-#include <CZ/skia/core/SkCanvas.h>
-#include <CZ/skia/core/SkBitmap.h>
+#include <CZ/AK/AKPicture.h>
 #include <drm_fourcc.h>
 #include <pwd.h>
 #include <unistd.h>
 #include <algorithm>
-#include <map>
 #include <cmath>
 
 using namespace CZ;
 namespace fs = std::filesystem;
-
-// A white antialiased circle on transparent (the mask), @p size pixels wide: drawn at the size it's
-// shown at (a larger one scaled down without mipmaps loses its antialiasing). Shared by the avatars
-// of that size.
-static std::shared_ptr<RImage> CircleMask(Int32 size) noexcept
-{
-    static std::map<Int32, std::weak_ptr<RImage>> masks;
-    size = std::clamp(size, 1, 1024);
-
-    if (auto mask { masks[size].lock() })
-        return mask;
-
-    std::erase_if(masks, [](const auto &m){ return m.second.expired(); });
-
-    // Drawn on the CPU: antialiased whatever the GPU context does
-    auto ream { RCore::Get() };
-
-    if (!ream || !ream->mainDevice())
-        return {};
-
-    const auto &formats { ream->mainDevice()->textureFormats().formats() };
-    const auto format { formats.find(DRM_FORMAT_ABGR8888) }; // RGBA in memory
-
-    if (format == formats.end())
-        return {};
-
-    SkBitmap bitmap;
-
-    if (!bitmap.tryAllocPixels(SkImageInfo::Make(size, size, kRGBA_8888_SkColorType, kPremul_SkAlphaType)))
-        return {};
-
-    {
-        SkCanvas c { bitmap };
-        c.clear(SK_ColorTRANSPARENT);
-        SkPaint paint;
-        paint.setAntiAlias(true);
-        paint.setColor(SK_ColorWHITE);
-        c.drawCircle(size / 2.f, size / 2.f, size / 2.f, paint);
-    }
-
-    RPixelBufferInfo info {};
-    info.pixels = static_cast<UInt8*>(bitmap.getPixels());
-    info.stride = UInt32(bitmap.rowBytes());
-    info.format = format->format();
-    info.size = SkISize::Make(size, size);
-    auto mask { RImage::MakeFromPixels(info, *format) };
-
-    if (!mask)
-        return {};
-
-    masks[size] = mask;
-    return mask;
-}
 
 AKAvatar::AKAvatar(Int32 size, AKNode *parent) noexcept :
     AKRoundSolidColor(0xFFA8A8AD, CZBorderRadius::Make(0), parent)
@@ -116,7 +59,7 @@ void AKAvatar::onSceneBegin()
     if (pixels != m_maskSize)
     {
         m_maskSize = pixels;
-        image.setMask(CircleMask(pixels));
+        image.setMask(AKPicture::CircleMask(pixels));
     }
 }
 

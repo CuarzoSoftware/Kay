@@ -2,69 +2,34 @@
 #include <CZ/AK/AKLog.h>
 #include <CZ/AssetBroker/ABCore.h>
 #include <CZ/Core/CZColorSchemeMonitor.h>
+#include <CZ/Core/Utils/CZConfigFile.h>
+#include <CZ/Core/Utils/CZFileUtils.h>
+#include <CZ/Core/Utils/CZPaths.h>
 #include <CZ/XDG/XDGINI.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <pwd.h>
-#include <sstream>
 #include <unistd.h>
 
 using namespace CZ;
 namespace fs = std::filesystem;
 
-static fs::path HomeDir() noexcept
-{
-    if (const char *home { getenv("HOME") }; home && home[0] == '/')
-        return home;
-
-    if (const passwd *pw { getpwuid(getuid()) }; pw && pw->pw_dir)
-        return pw->pw_dir;
-
-    return {};
-}
-
 fs::path AKDesktopBackground::SettingsPath() noexcept
 {
-    fs::path dir;
-
-    if (const char *config { getenv("XDG_CONFIG_HOME") }; config && config[0] == '/')
-        dir = config;
-    else if (const fs::path home { HomeDir() }; !home.empty())
-        dir = home / ".config";
-
-    return dir / "cz-desk" / "desk.conf";
+    return CZConfigFile::Path("cz-desk", "desk.conf");
 }
 
-// $XDG_DATA_HOME, then $XDG_DATA_DIRS (plus /usr/local/share and /usr/share, where Cuarzo installs
-// even if the session doesn't list them)
+// /usr/local/share and /usr/share (where Cuarzo installs) even if the session doesn't list them
 static std::vector<fs::path> DataDirs() noexcept
 {
-    std::vector<fs::path> dirs;
-    const auto add = [&dirs](const fs::path &dir) {
-        if (dir.is_absolute() && std::find(dirs.begin(), dirs.end(), dir) == dirs.end())
+    std::vector<fs::path> dirs { CZPaths::DataDirs() };
+
+    for (const fs::path dir : { "/usr/local/share", "/usr/share" })
+        if (std::find_if(dirs.begin(), dirs.end(), [&dir](const auto &d){ return (d / "").lexically_normal() == dir / ""; }) == dirs.end())
             dirs.push_back(dir);
-    };
 
-    if (const char *home { getenv("XDG_DATA_HOME") }; home && home[0] == '/')
-        add(home);
-    else if (const fs::path home { HomeDir() }; !home.empty())
-        add(home / ".local" / "share");
-
-    if (const char *list { getenv("XDG_DATA_DIRS") }; list && list[0])
-    {
-        std::stringstream ss { list };
-        std::string dir;
-
-        while (std::getline(ss, dir, ':'))
-            if (!dir.empty())
-                add(fs::path(dir).lexically_normal());
-    }
-
-    add("/usr/local/share/");
-    add("/usr/share/");
     return dirs;
 }
 
@@ -274,53 +239,28 @@ bool AKDesktopBackground::save() const noexcept
     group += std::string("Fit=") + (fit == AKPicture::Fit::Contain ? "Contain" : fit == AKPicture::Fit::Fill ? "Fill" : "Cover") + '\n';
     group += std::string("Color=") + hex + '\n';
 
-    // Aside first, then renamed over it: never half written (Desk reads it when it changes)
-    const fs::path tmp { path.string() + ".bg.tmp" };
+    std::string text { found ? "" : group + '\n' };
+
+    for (const auto &line : before)
+        text += line + '\n';
+
+    if (found)
     {
-        std::ofstream out { tmp, std::ios::trunc };
+        text += group;
 
-        if (!out)
-        {
-            AKLog(CZError, CZLN, "Can't write {}", tmp.string());
-            return false;
-        }
+        // Its blank line before the next group
+        if (!after.empty() && !after.front().empty())
+            text += '\n';
 
-        if (!found)
-        {
-            out << group << '\n';
-
-            for (const auto &line : before)
-                out << line << '\n';
-        }
-        else
-        {
-            for (const auto &line : before)
-                out << line << '\n';
-
-            out << group;
-
-            // Its blank line before the next group
-            if (!after.empty() && !after.front().empty())
-                out << '\n';
-
-            for (const auto &line : after)
-                out << line << '\n';
-        }
-
-        if (!out.flush())
-        {
-            AKLog(CZError, CZLN, "Can't write {}", tmp.string());
-            fs::remove(tmp, ec);
-            return false;
-        }
+        for (const auto &line : after)
+            text += line + '\n';
     }
 
-    fs::rename(tmp, path, ec);
+    std::string error;
 
-    if (ec)
+    if (!CZFileUtils::Write(path, text, {}, &error))
     {
-        AKLog(CZError, CZLN, "Can't save {}: {}", path.string(), ec.message());
-        fs::remove(tmp, ec);
+        AKLog(CZError, CZLN, "Can't save {}: {}", path.string(), error);
         return false;
     }
 

@@ -1,6 +1,8 @@
 #include <CZ/AK/AKEmojiCatalog.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/AK/AKEmoji.h>
+#include <CZ/Core/Utils/CZConfigFile.h>
+#include <CZ/Core/Utils/CZFileUtils.h>
 #include <CZ/skia/core/SkFontMgr.h>
 #include <CZ/skia/core/SkTypeface.h>
 #include <CZ/skia/modules/skparagraph/include/ParagraphBuilder.h>
@@ -11,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <locale>
+#include <sstream>
 #include <unistd.h>
 
 namespace CZ { extern const char *const AKEmojiData[][2]; } // See scripts/emoji/generate.py
@@ -241,10 +244,7 @@ std::vector<const AKEmojiCatalog::Emoji*> AKEmojiCatalog::search(std::string_vie
 
 static std::filesystem::path StoredPath() noexcept
 {
-    const char *config { getenv("XDG_CONFIG_HOME") };
-    const char *home { getenv("HOME") };
-    const std::filesystem::path dir { config && *config ? std::filesystem::path(config) : std::filesystem::path(home ? home : "/tmp") / ".config" };
-    return dir / "cuarzo" / "emojis";
+    return CZConfigFile::Path("cuarzo", "emojis");
 }
 
 void AKEmojiCatalog::reload() noexcept
@@ -281,39 +281,20 @@ void AKEmojiCatalog::reload() noexcept
 
 void AKEmojiCatalog::store() const noexcept
 {
-    const std::filesystem::path path { StoredPath() };
-    std::error_code ec;
-    std::filesystem::create_directories(path.parent_path(), ec);
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
 
-    // Replaced at once: another app may be reading it
-    const std::filesystem::path temporary { path.string() + "." + std::to_string(getpid()) };
-
-    {
-        std::ofstream file { temporary, std::ios::trunc };
-        file.imbue(std::locale::classic());
-
-        for (const Category &category : m_categories)
-            for (const Emoji *emoji : category.emojis)
-            {
-                const auto score { m_scores.find(emoji) };
-                const int tone { this->tone(*emoji) };
-
-                if (score != m_scores.end() || tone != 0)
-                    file << emoji->text << '\t' << (score != m_scores.end() ? score->second : 0.0) << '\t' << tone << '\n';
-            }
-
-        if (!file.flush())
+    for (const Category &category : m_categories)
+        for (const Emoji *emoji : category.emojis)
         {
-            file.close();
-            std::filesystem::remove(temporary, ec);
-            return;
+            const auto score { m_scores.find(emoji) };
+            const int tone { this->tone(*emoji) };
+
+            if (score != m_scores.end() || tone != 0)
+                text << emoji->text << '\t' << (score != m_scores.end() ? score->second : 0.0) << '\t' << tone << '\n';
         }
-    }
 
-    std::filesystem::rename(temporary, path, ec);
-
-    if (ec)
-        std::filesystem::remove(temporary, ec);
+    CZFileUtils::Write(StoredPath(), text.view());
 }
 
 std::vector<const AKEmojiCatalog::Emoji*> AKEmojiCatalog::frequent() const noexcept
