@@ -37,7 +37,8 @@
  * - Keyboard: arrows (Ctrl: by words, Shift: extending the selection), Home/End (Ctrl: whole text),
  *   Ctrl+A, Ctrl+C. Editable: typing, Backspace/Delete (Ctrl: by words), Ctrl+X, Ctrl+V,
  *   Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y). Enter emits onSubmit (multiline: inserts a line break,
- *   Ctrl+Enter submits) and Escape emits onCancel.
+ *   Ctrl+Enter submits) and Escape emits onCancel. Ctrl+Super+Space shows the emojis (see
+ *   showEmojiPicker()).
  * - It takes keyboard focus when clicked, and drops it when a press lands outside it (emitting
  *   onEditingFinished).
  *
@@ -169,8 +170,10 @@ public:
      * or its visibility toggle doesn't drop the focus for a moment.
      */
     void setFocusArea(AKNode *area) noexcept { m_focusArea.reset(area); }
-    /** @brief Another one, e.g. a bar with the controls of its styles. */
-    void addFocusArea(AKNode *area) noexcept { m_otherAreas.emplace_back(area); }
+    /** @brief Another one, e.g. a bar with the controls of its styles. It can be in another window (e.g. a popup). */
+    void addFocusArea(AKNode *area) noexcept { removeFocusArea(area); m_otherAreas.emplace_back(area); }
+    /** @brief Undoes addFocusArea(). Areas destroyed are removed by themselves. */
+    void removeFocusArea(AKNode *area) noexcept { std::erase_if(m_otherAreas, [area](const CZWeak<AKNode> &a){ return !a || a.get() == area; }); }
     AKNode *focusArea() const noexcept { return m_focusArea ? m_focusArea.get() : const_cast<AKCoreTextEditor*>(this); }
 
     /** @brief Whether the user can edit the text (implies selectable()). `false` by default. */
@@ -304,6 +307,83 @@ public:
      */
     void showContextMenu(const CZPointerButtonEvent &e) noexcept;
 
+    /* ---------------------------------- Input methods ---------------------------------- */
+
+    /**
+     * @brief What an input method (e.g. for Japanese) does to the text, see applyInput().
+     *
+     * In this order: what was being composed is removed, then the text around the caret, then @ref commit is
+     * inserted and at last @ref preedit is shown.
+     */
+    struct InputEdit
+    {
+        std::string commit;       ///< Text to insert.
+        std::string preedit;      ///< Text being composed, underlined until it's replaced by the definitive one.
+        Int32 preeditBegin { 0 }; ///< Of the caret or selection in it, in bytes. -1 in both to hide the caret.
+        Int32 preeditEnd { 0 };   ///< The other end.
+        size_t deleteBefore { 0 }; ///< Bytes to remove before the caret.
+        size_t deleteAfter { 0 }; ///< Bytes to remove after the caret.
+    };
+
+    /**
+     * @brief Applies what an input method did. Only while it's editing().
+     *
+     * Marco calls it, with the compositor's input method. A composition is undone as a whole. Text being composed is part
+     * of text(), and stays there if the editing ends or the user does something else (e.g. a click), see
+     * compositionsEnded().
+     */
+    void applyInput(const InputEdit &edit) noexcept;
+
+    /** @brief Whether some text is being composed, see InputEdit::preedit. */
+    bool composing() const noexcept { return m_composeEnd > m_composeStart; }
+
+    /**
+     * @brief How many compositions were ended by something else than the input method (e.g. a click), while editing().
+     *
+     * The input method has to be told to start again when it changes.
+     */
+    UInt32 compositionsEnded() const noexcept { return m_compositionsEnded; }
+
+    /** @brief The text being composed, if any, becomes definitive (e.g. the input method is gone). */
+    void endComposition() noexcept;
+
+    /** @brief The text around the caret for an input method, without what's being composed. */
+    struct InputContext
+    {
+        std::string text; ///< Part of text(), up to @p maxSize bytes.
+        size_t caret { 0 }, anchor { 0 }; ///< In @ref text.
+        bool operator==(const InputContext &) const = default;
+    };
+
+    /** @brief See InputContext. */
+    InputContext inputContext(size_t maxSize) const noexcept;
+
+    /* ------------------------------------- Emojis ------------------------------------- */
+
+    /**
+     * @brief Shows the emojis to insert one, next to the caret (see caretWorldRect()), from the toolkit
+     *        that has popups: Marco sets it (see AKEmojiPicker).
+     *
+     * Called with the editor being edited. Empty: nothing is shown.
+     */
+    static inline std::function<void(AKCoreTextEditor &editor)> EmojiPickerHandler;
+
+    /** @brief Whether showEmojiPicker() does something (`true` by default). */
+    void setEmojiPickerEnabled(bool enabled) noexcept { m_emojiPicker = enabled; }
+    bool emojiPickerEnabled() const noexcept { return m_emojiPicker; }
+
+    /**
+     * @brief Shows EmojiPickerHandler's picker, as Ctrl+Super+Space does (macOS's ⌃⌘Space).
+     *
+     * Only while it's editing(), not for passwords (see setPasswordMode()).
+     *
+     * @return Whether it could be shown.
+     */
+    bool showEmojiPicker() noexcept;
+
+    /** @brief Where the caret is, in scene coordinates. */
+    SkRect caretWorldRect() const noexcept;
+
 protected:
     void bakeEvent(const AKBakeEvent &event) override;
     SkISize bakeSize() const noexcept override;
@@ -373,6 +453,7 @@ private:
     void autoScroll() noexcept;
     void restartBlink() noexcept;
     void replace(size_t from, size_t to, const std::string &with, bool typing, const AKRichText *styled = nullptr) noexcept;
+    void splice(size_t from, size_t to, const std::string &with, const AKRichText *styled = nullptr) noexcept;
     void moveCaret(size_t pos, bool extend) noexcept;
     void eraseTo(size_t pos) noexcept;
 
@@ -409,7 +490,7 @@ private:
     size_t m_anchor { 0 }, m_caret { 0 };
     SkScalar m_preferredX { -1.f }; // Kept while moving up/down
     bool m_selectable { true }, m_editable { false }, m_multiline { false }, m_password { false };
-    bool m_contextMenu { true };
+    bool m_contextMenu { true }, m_emojiPicker { true };
     UInt32 m_contextMenuSerial { 0 }; // Of the press that showed it (the box around also gets the press)
 
     // Pointer selection: 1 = characters, 2 = words, 3 = everything
@@ -426,6 +507,9 @@ private:
 
     std::vector<UndoState> m_undo, m_redo;
     bool m_lastEditTyping { false };
+    size_t m_composeStart { 0 }, m_composeEnd { 0 }; // Text being composed, see applyInput()
+    bool m_composeCaretHidden { false };
+    UInt32 m_compositionsEnded { 0 };
     CZWeak<AKNode> m_focusArea;
     std::vector<CZWeak<AKNode>> m_otherAreas;
 

@@ -110,6 +110,7 @@ bool AKCoreTextEditor::setText(const std::string &text) noexcept
     if (m_text == text)
         return false;
 
+    endComposition();
     AKRichText plain;
     plain.text = text;
     plain.normalize();
@@ -155,6 +156,7 @@ void AKCoreTextEditor::setRichText(AKRichText text) noexcept
         return;
     }
 
+    endComposition();
     text.normalize();
     m_text = std::move(text.text);
     m_runs = std::move(text.runs);
@@ -201,6 +203,7 @@ void AKCoreTextEditor::insertRichText(AKRichText text) noexcept
         return insert(text.text);
 
     text.normalize();
+    endComposition();
     replace(selectionStart(), selectionEnd(), text.text, false, &text);
 }
 
@@ -499,6 +502,8 @@ void AKCoreTextEditor::setSelection(size_t anchor, size_t caret) noexcept
     if (anchor == m_anchor && caret == m_caret)
         return;
 
+    endComposition();
+
     m_anchor = anchor;
     m_caret = caret;
 
@@ -532,6 +537,7 @@ void AKCoreTextEditor::insert(const std::string &text) noexcept
     }
 
     // Typing one character at a time is undone as a whole
+    endComposition();
     replace(selectionStart(), selectionEnd(), clean, clean.size() <= 4 && clean != " ");
 }
 
@@ -603,6 +609,7 @@ void AKCoreTextEditor::pushUndo() noexcept
 
 void AKCoreTextEditor::restore(UndoState &&state) noexcept
 {
+    endComposition();
     m_lastEditTyping = false;
     m_text = std::move(state.text);
     m_runs = std::move(state.runs);
@@ -645,12 +652,19 @@ void AKCoreTextEditor::replace(size_t from, size_t to, const std::string &with, 
     if (from == to && with.empty())
         return;
 
+    endComposition();
+
     if (!(typing && m_lastEditTyping))
         pushUndo();
 
     m_redo.clear();
     m_lastEditTyping = typing;
+    splice(from, to, with, styled);
+    edited();
+}
 
+void AKCoreTextEditor::splice(size_t from, size_t to, const std::string &with, const AKRichText *styled) noexcept
+{
     if (m_rich)
     {
         // Replaced text keeps the style it had, also if it's typed later
@@ -698,7 +712,147 @@ void AKCoreTextEditor::replace(size_t from, size_t to, const std::string &with, 
     m_text.replace(from, to - from, with);
     m_anchor = m_caret = from + with.size();
     m_preferredX = -1.f;
+}
+
+void AKCoreTextEditor::endComposition() noexcept
+{
+    if (!composing())
+        return;
+
+    // The text stays, without the underline. The selection showed the part being chosen: typing doesn't replace it
+    if (hasSelection())
+        m_anchor = m_caret = m_composeEnd;
+
+    m_composeStart = m_composeEnd = 0;
+    m_composeCaretHidden = false;
+    repaint(CHText);
+    repaint(CHSelection);
+
+    if (editing())
+        m_compositionsEnded++;
+}
+
+void AKCoreTextEditor::applyInput(const InputEdit &edit) noexcept
+{
+    const auto clean = [this](std::string text)
+    {
+        if (!m_multiline)
+        {
+            std::replace(text.begin(), text.end(), '\n', ' ');
+            std::erase(text, '\r');
+        }
+
+        return text;
+    };
+
+    const bool wasComposing { composing() };
+
+    if (!editing() || (!wasComposing && edit.commit.empty() && edit.preedit.empty() && !edit.deleteBefore && !edit.deleteAfter))
+        return;
+
+    const std::string commit { clean(edit.commit) }, preedit { clean(edit.preedit) };
+
+    // Undone as a whole: up to the text before the composition
+    if (!wasComposing)
+    {
+        const bool typing { preedit.empty() && !edit.deleteBefore && !edit.deleteAfter && commit.size() <= 4 && commit != " " };
+
+        if (!(typing && m_lastEditTyping))
+            pushUndo();
+
+        m_redo.clear();
+        m_lastEditTyping = typing;
+    }
+
+    const auto change = [this](size_t from, size_t to, const std::string &with)
+    {
+        if (from == to && with.empty())
+            return;
+
+        splice(from, to, with);
+        updateMaps();
+    };
+
+    if (wasComposing)
+    {
+        const size_t from { m_composeStart }, to { m_composeEnd };
+        m_composeStart = m_composeEnd = 0;
+        change(from, to, {});
+    }
+
+    m_composeCaretHidden = false;
+
+    if (edit.deleteBefore || edit.deleteAfter)
+    {
+        // The selection isn't part of it
+        const size_t start { selectionStart() }, end { selectionEnd() };
+        const size_t after { snap(end + std::min(edit.deleteAfter, m_text.size() - end)) };
+        const size_t before { snap(start - std::min(edit.deleteBefore, start)) };
+        change(end, after, {});
+        change(before, start, {});
+        m_anchor = before;
+        m_caret = before + (end - start);
+    }
+
+    if (!commit.empty() || (!preedit.empty() && hasSelection()))
+        change(selectionStart(), selectionEnd(), commit);
+
+    if (!preedit.empty())
+    {
+        const size_t start { m_caret };
+        change(start, start, preedit);
+        m_composeStart = start;
+        m_composeEnd = start + preedit.size();
+        m_composeCaretHidden = edit.preeditBegin < 0 && edit.preeditEnd < 0;
+
+        if (!m_composeCaretHidden)
+        {
+            const auto inside = [&](Int32 pos){ return snap(start + std::min(size_t(std::max(pos, 0)), preedit.size())); };
+            m_anchor = inside(edit.preeditBegin);
+            m_caret = inside(edit.preeditEnd);
+        }
+    }
+    else if (wasComposing && !m_undo.empty() && m_undo.back().text == m_text)
+        m_undo.pop_back(); // Cancelled: there's nothing to undo
+
     edited();
+}
+
+AKCoreTextEditor::InputContext AKCoreTextEditor::inputContext(size_t maxSize) const noexcept
+{
+    InputContext c;
+    size_t caret { m_caret }, anchor { m_anchor };
+    std::string rest;
+    const std::string *text { &m_text };
+
+    if (composing())
+    {
+        rest = m_text.substr(0, m_composeStart) + m_text.substr(m_composeEnd);
+        text = &rest;
+        caret = anchor = m_composeStart;
+    }
+
+    const auto boundary = [&](size_t pos){ return pos >= text->size() || (UInt8((*text)[pos]) & 0xC0) != 0x80; };
+    size_t from { std::min(caret, anchor) }, to { std::max(caret, anchor) };
+
+    // The caret at least, if the selection doesn't fit
+    if (to - from > maxSize)
+        from = to = caret;
+
+    const size_t around { (maxSize - (to - from)) / 2 };
+    from -= std::min(from, around);
+    to += std::min(text->size() - to, around);
+
+    while (!boundary(from))
+        from++;
+
+    while (!boundary(to))
+        to--;
+
+    c.text = text->substr(from, to - from);
+    c.caret = caret - from;
+    c.anchor = std::clamp(anchor, from, to) - from;
+    return c;
 }
 
 void AKCoreTextEditor::moveCaret(size_t pos, bool extend) noexcept
@@ -906,12 +1060,17 @@ size_t AKCoreTextEditor::prevPos(size_t pos) const noexcept
     if (pos == 0)
         return 0;
 
-    pos--;
+    // Emojis may be several code points (see AKNextCharacter()), only told apart from their start:
+    // looked for from the closest ASCII character before
+    size_t start { pos - 1 };
 
-    while (pos > 0 && IsContinuationByte(m_text[pos]))
-        pos--;
+    while (start > 0 && static_cast<unsigned char>(m_text[start]) >= 0x80)
+        start--;
 
-    return pos;
+    for (size_t next = nextPos(start); next < pos; next = nextPos(start))
+        start = next;
+
+    return start;
 }
 
 size_t AKCoreTextEditor::nextPos(size_t pos) const noexcept
@@ -919,7 +1078,7 @@ size_t AKCoreTextEditor::nextPos(size_t pos) const noexcept
     if (pos >= m_text.size())
         return m_text.size();
 
-    return std::min(m_text.size(), pos + UTF8Length(m_text[pos]));
+    return AKNextCharacter(m_text, pos);
 }
 
 size_t AKCoreTextEditor::prevWordPos(size_t pos) const noexcept
@@ -1295,7 +1454,7 @@ void AKCoreTextEditor::updateCaret() noexcept
     else
         setScrollX(0.f);
 
-    const bool shown { editing() && !hasSelection() };
+    const bool shown { editing() && !hasSelection() && !m_composeCaretHidden };
     m_caretNode.setVisible(shown);
 
     if (!shown)
@@ -1503,6 +1662,16 @@ void AKCoreTextEditor::paint(SkCanvas &c, SkScalar top, SkScalar bottom) const n
 
         block.paragraph->paint(&c, block.x, block.y);
 
+        // Being composed: underlined
+        if (const size_t start { std::max(block.start, m_composeStart) }, end { std::min(block.end, m_composeEnd) }; start < end)
+        {
+            SkPaint line;
+            line.setColor(m_textColor.resolve(colorScheme()));
+
+            for (const auto &box : block.paragraph->getRectsForRange(unsigned(toU16(start) - start16), unsigned(toU16(end) - start16), RectHeightStyle::kTight, RectWidthStyle::kTight))
+                c.drawRect(SkRect::MakeXYWH(box.rect.left() + block.x, box.rect.bottom() + block.y - 1.f, box.rect.width(), 1.f), line);
+        }
+
         if (block.pictures.empty())
             continue;
 
@@ -1558,7 +1727,8 @@ bool AKCoreTextEditor::eventFilter(const CZEvent &event, CZObject &target) noexc
 
     if (hasKeyboardFocus() && &target == app.get() && isPress() && scene())
     {
-        const AKNode *at { app->pointer().focus() == scene() ? scene()->pointerFocus() : nullptr };
+        // In whatever window: an area may be in a popup (see addFocusArea())
+        const AKNode *at { app->pointer().focus() ? app->pointer().focus()->pointerFocus() : nullptr };
         const auto in { [at](AKNode *area){ return at && area && (at == area || at->isSubchildOf(area)); } };
 
         if (!in(focusArea()) && std::none_of(m_otherAreas.begin(), m_otherAreas.end(), [&in](const CZWeak<AKNode> &area){ return in(area.get()); }))
@@ -1581,6 +1751,7 @@ void AKCoreTextEditor::keyboardEnterEvent(const CZKeyboardEnterEvent &event)
 void AKCoreTextEditor::keyboardLeaveEvent(const CZKeyboardLeaveEvent &event)
 {
     AKBakeable::keyboardLeaveEvent(event);
+    endComposition();
     m_blink.stop();
     m_autoScroll.stop();
     m_dragging = false;
@@ -1658,6 +1829,15 @@ void AKCoreTextEditor::keyboardKeyEvent(const CZKeyboardKeyEvent &e)
         return;
 
     const bool ctrl { CZKeymap::CtrlHeld() };
+
+    // By key code: with several keyboard layouts the symbol is the one that switches them
+    if (e.code == KEY_SPACE && ctrl && CZKeymap::SuperHeld())
+    {
+        if (!e.isRepeat)
+            showEmojiPicker();
+        return;
+    }
+
     const bool shift { CZKeymap::ShiftHeld() };
     const bool vertical { e.symbol == XKB_KEY_Up || e.symbol == XKB_KEY_Down };
 
@@ -1842,6 +2022,20 @@ void AKCoreTextEditor::showContextMenu(const CZPointerButtonEvent &e) noexcept
     }
 
     ContextMenuHandler(*this, e);
+}
+
+bool AKCoreTextEditor::showEmojiPicker() noexcept
+{
+    if (!editing() || m_password || !m_emojiPicker || !EmojiPickerHandler || !scene())
+        return false;
+
+    EmojiPickerHandler(*this);
+    return true;
+}
+
+SkRect AKCoreTextEditor::caretWorldRect() const noexcept
+{
+    return caretRect(m_caret).makeOffset(SkScalar(worldRect().x()) - m_scrollX, SkScalar(worldRect().y()));
 }
 
 void AKCoreTextEditor::pointerButtonEvent(const CZPointerButtonEvent &e)
